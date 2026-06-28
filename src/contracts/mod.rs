@@ -1,0 +1,27 @@
+//! OPPW4 host contracts exposed to TypeScript mods.
+
+mod character;
+mod game;
+mod log;
+mod moveset;
+mod player;
+
+pub use character::{CharacterFind, CharacterList};
+pub use game::GameTick;
+pub use log::LogInfo;
+pub use moveset::MovesetReplace;
+pub use player::{PlayerCharacterChanged, PlayerCurrent};
+use ts_embed_vm::{InMemoryHostContractRegistry, VmError};
+
+/// Registers the first LTSDK-2.0 contract set in a `ts-vm-embed` registry.
+pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Result<(), VmError> {
+    registry
+        .typed_function::<LogInfo>()?
+        .typed_function::<CharacterFind>()?
+        .typed_function::<CharacterList>()?
+        .typed_function::<MovesetReplace>()?
+        .typed_function::<PlayerCurrent>()?
+        .typed_callback::<PlayerCharacterChanged>()?
+        .typed_callback::<GameTick>()?;
+    Ok(())
+}

@@ -1,0 +1,82 @@
+use libloading::{Library, Symbol};
+use ltsdk::ffi::{LTSDK_LOADER_SDK_ABI_VERSION, LoaderSdkInit};
+use std::env;
+use std::error::Error;
+use std::ffi::{CString, c_char, c_void};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+type Initialize = unsafe extern "system" fn(*const LoaderSdkInit) -> i32;
+type IsInitialized = unsafe extern "system" fn() -> i32;
+type Shutdown = unsafe extern "system" fn() -> i32;
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let dist_dir = env::args_os()
+        .nth(1)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("dist"));
+    let dll_path = dist_dir.join("plugins").join("sdk").join("sdk.dll");
+    let game_root = CString::new(dist_dir.to_string_lossy().as_bytes())?;
+    let plugin_root = CString::new(
+        dist_dir
+            .join("plugins")
+            .join("sdk")
+            .to_string_lossy()
+            .as_bytes(),
+    )?;
+
+    let library = unsafe { Library::new(&dll_path)? };
+    let initialize: Symbol<Initialize> = unsafe { library.get(b"oppw4_sdk_core_initialize")? };
+    let is_initialized: Symbol<IsInitialized> =
+        unsafe { library.get(b"ltsdk_core_is_initialized")? };
+    let shutdown: Symbol<Shutdown> = unsafe { library.get(b"ltsdk_core_shutdown")? };
+    let init = LoaderSdkInit {
+        version: LTSDK_LOADER_SDK_ABI_VERSION,
+        game_root_utf8: game_root.as_ptr(),
+        plugin_root_utf8: plugin_root.as_ptr(),
+        log: Some(loader_log),
+        ..LoaderSdkInit::default()
+    };
+
+    let init_code = unsafe { initialize(&init) };
+    let ready = wait_until_initialized(&is_initialized, Duration::from_secs(10));
+    let shutdown_code = unsafe { shutdown() };
+
+    if init_code != 0 || !ready || shutdown_code != 0 {
+        return Err(format!(
+            "smoke loader failed: init={init_code}, ready={ready}, shutdown={shutdown_code}"
+        )
+        .into());
+    }
+
+    drop(initialize);
+    drop(is_initialized);
+    drop(shutdown);
+    std::mem::forget(library);
+
+    println!(
+        "smoke loaded {} through oppw4 sdk core ABI and booted mods from {}",
+        dll_path.display(),
+        dist_dir.join("mods").display()
+    );
+    Ok(())
+}
+
+fn wait_until_initialized(is_initialized: &Symbol<IsInitialized>, timeout: Duration) -> bool {
+    let started = Instant::now();
+    while started.elapsed() < timeout {
+        if unsafe { is_initialized() } == 1 {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+unsafe extern "system" fn loader_log(_context: *mut c_void, message_utf8: *const c_char) {
+    if message_utf8.is_null() {
+        return;
+    }
+    let message = unsafe { std::ffi::CStr::from_ptr(message_utf8) }.to_string_lossy();
+    println!("[loader] {message}");
+}

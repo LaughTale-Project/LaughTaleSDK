@@ -1,0 +1,15 @@
+//! LTSDK-2.0: thin OPPW4 contract layer over `ts-vm-embed`.
+//!
+//! The crate intentionally keeps runtime code small. The value lives in named
+//! OPPW4 contracts, their TypeScript schemas, and a tiny data surface that lets
+//! those contracts be exercised before the real game adapters arrive.
+
+pub mod contracts;
+pub mod data;
+pub mod diagnostics;
+pub mod ffi;
+pub mod manifest;
+pub mod runtime;
+
+pub use contracts::register_ltsdk_contracts;
+pub use runtime::{LtsdkRuntime, LtsdkRuntimeOptions};
