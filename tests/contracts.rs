@@ -16,11 +16,13 @@ fn test_lock() -> MutexGuard<'static, ()> {
     TEST_LOCK
         .get_or_init(|| Mutex::new(()))
         .lock()
-        .expect("test lock")
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[test]
 fn generated_sdk_exposes_ltsdk_contracts() {
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
     let temp = tempdir().expect("create temp dir");
     let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
         .expect("create runtime");
@@ -315,6 +317,8 @@ fn player_current_reads_active_character_from_game_context() {
 
 #[test]
 fn player_callback_can_be_emitted_through_tsvm() {
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
     let temp = tempdir().expect("create temp dir");
     let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
         .expect("create runtime");
@@ -356,6 +360,7 @@ export function observed() {
 
 #[test]
 fn runtime_loads_mod_toml_project_entry() {
+    let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
     let mod_dir = temp.path().join("mods").join("zoro_boot");
     std::fs::create_dir_all(&mod_dir).expect("create mod dir");
@@ -368,6 +373,11 @@ entry = "main.ts"
 "#,
     )
     .expect("write mod manifest");
+    std::fs::write(mod_dir.join("zoro.bin"), [1, 2, 3, 4]).expect("write payload");
+    game::set_context(GameContext {
+        mods_root: Some(temp.path().join("mods")),
+        ..GameContext::default()
+    });
     std::fs::write(
         mod_dir.join("main.ts"),
         r#"
@@ -490,6 +500,8 @@ fn runtime_loads_legacy_zip_rdb_mods_as_generated_scripts() {
 
 #[test]
 fn runtime_loads_all_mods_from_root_mods_directory() {
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
     let temp = tempdir().expect("create temp dir");
     write_test_mod(temp.path().join("mods").join("b_mod"), "b_mod", "b");
     write_test_mod(temp.path().join("mods").join("a_mod"), "a_mod", "a");

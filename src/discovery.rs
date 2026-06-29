@@ -126,9 +126,14 @@ impl ModDiscovery {
     ) -> Result<PathBuf, DiscoveryError> {
         let package_root = self.zip_package_root(zip_path);
         fs::create_dir_all(&package_root).map_err(DiscoveryError::Io)?;
-        let generated_dir = package_root.join(".ltsdk-generated");
-        fs::create_dir_all(&generated_dir).map_err(DiscoveryError::Io)?;
-        let generated_ts = generated_dir.join(format!("{}.ts", sanitize_file_name(script_id)));
+        let generated_name = generated_ts_zip_name(script_id);
+        if zip_entry_text_matches(zip_path, &generated_name, source)? {
+            return Ok(zip_path.to_path_buf());
+        }
+        let generated_ts = package_root.join(&generated_name);
+        if let Some(parent) = generated_ts.parent() {
+            fs::create_dir_all(parent).map_err(DiscoveryError::Io)?;
+        }
         fs::write(&generated_ts, source).map_err(DiscoveryError::Io)?;
         repack_directory_in_place(&package_root, zip_path)?;
         Ok(zip_path.to_path_buf())
@@ -182,6 +187,28 @@ fn project_from_manifest(mod_dir: &Path) -> Result<DiscoveredMod, DiscoveryError
     })
 }
 
+fn generated_ts_zip_name(script_id: &str) -> String {
+    format!(".ltsdk-generated/{}.ts", sanitize_file_name(script_id))
+}
+
+fn zip_entry_text_matches(
+    zip_path: &Path,
+    entry_name: &str,
+    expected: &str,
+) -> Result<bool, DiscoveryError> {
+    let file = File::open(zip_path).map_err(DiscoveryError::Io)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(DiscoveryError::Zip)?;
+    let mut entry = match archive.by_name(entry_name) {
+        Ok(entry) => entry,
+        Err(zip::result::ZipError::FileNotFound) => return Ok(false),
+        Err(error) => return Err(DiscoveryError::Zip(error)),
+    };
+    let mut current = String::new();
+    entry
+        .read_to_string(&mut current)
+        .map_err(DiscoveryError::Io)?;
+    Ok(current == expected)
+}
 fn zip_package_stem(zip_path: &Path) -> String {
     sanitize_file_name(
         zip_path
@@ -453,6 +480,26 @@ mod tests {
                 .join("legacy.ltsdk.zip")
                 .exists()
         );
+
+        let first_modified = zip_path
+            .metadata()
+            .expect("zip metadata")
+            .modified()
+            .expect("mtime");
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        let second_output =
+            ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+                .discover()
+                .expect("rediscover");
+        let second_modified = zip_path
+            .metadata()
+            .expect("zip metadata")
+            .modified()
+            .expect("mtime");
+
+        assert_eq!(second_output.mods.len(), 1);
+        assert_eq!(first_modified, second_modified);
+        assert!(!mods.join("legacy.zip.ltsdk-tmp").exists());
     }
 
     fn assert_zip_contains(path: &Path, expected: &str) {
