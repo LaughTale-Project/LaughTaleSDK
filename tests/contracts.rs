@@ -1,12 +1,23 @@
 use ltsdk::contracts::{
-    CharacterFind, CharacterList, MovesetReplace, PlayerCharacterChanged, PlayerCurrent,
+    CharacterFind, CharacterList, CostumeReplace, MovesetReplace, PlayerCharacterChanged,
+    PlayerCurrent, RdbReplace,
 };
 use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::game::{self, GameContext};
 use ltsdk::runtime::{LtsdkRuntime, LtsdkRuntimeOptions};
 use serde_json::json;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use tempfile::tempdir;
 use ts_embed_vm::HostFunction;
+
+static TEST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+fn test_lock() -> MutexGuard<'static, ()> {
+    TEST_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .expect("test lock")
+}
 
 #[test]
 fn generated_sdk_exposes_ltsdk_contracts() {
@@ -21,9 +32,12 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     let sdk = std::fs::read_to_string(generated.join("tsvm.sdk.ts")).expect("read SDK");
     let dts = std::fs::read_to_string(generated.join("tsvm.d.ts")).expect("read dts");
 
+    assert!(sdk.contains("type CharacterFindInput = string | { id: string; };"));
     assert!(sdk.contains("find(input: CharacterFindInput): CharacterFindOutput"));
     assert!(sdk.contains("list(input: CharacterListInput): CharacterListOutput"));
     assert!(sdk.contains("replace(input: MovesetReplaceInput): MovesetReplaceOutput"));
+    assert!(sdk.contains("replace(input: RdbReplaceInput): RdbReplaceOutput"));
+    assert!(sdk.contains("replace(input: CostumeReplaceInput): CostumeReplaceOutput"));
     assert!(sdk.contains("current(input: PlayerCurrentInput): PlayerCurrentOutput"));
     assert!(sdk.contains(
         "onCharacterChanged(handler: HostEventHandler<\"player.characterChanged\">): void"
@@ -44,10 +58,30 @@ fn character_find_accepts_canonical_id_and_alias() {
         .expect("find alias")
         .character
         .expect("zorro alias exists");
+    let string_input = CharacterFind::call(serde_json::from_value(json!("whitebeard")).unwrap())
+        .expect("find string alias")
+        .character
+        .expect("whitebeard alias exists");
 
     assert_eq!(zoro.id, "zoro");
     assert_eq!(alias.id, "zoro");
+    assert_eq!(string_input.id, "newgate");
     assert_eq!(zoro.moveset.expect("zoro moveset").entry, 69);
+    assert!(
+        zoro.costumes
+            .iter()
+            .any(|costume| costume.id == "default" && costume.asset_stem == "MPLC001_Zoro")
+    );
+    assert!(
+        zoro.costumes
+            .iter()
+            .any(|costume| costume.id == "nw" && costume.asset_stem == "MVAR001_Zoro_NW")
+    );
+    assert!(
+        zoro.costumes
+            .iter()
+            .any(|costume| costume.id == "wa" && costume.asset_stem == "MDLC038_Zoro_Wa")
+    );
 
     let whitebeard =
         CharacterFind::call(serde_json::from_value(json!({ "id": "whitebeard" })).unwrap())
@@ -56,6 +90,12 @@ fn character_find_accepts_canonical_id_and_alias() {
             .expect("whitebeard exists");
     assert_eq!(whitebeard.id, "newgate");
     assert_eq!(whitebeard.moveset.expect("whitebeard moveset").entry, 80);
+    assert!(
+        whitebeard
+            .costumes
+            .iter()
+            .any(|costume| costume.id == "default" && costume.asset_stem == "MPLC012_Newgate")
+    );
 }
 
 #[test]
@@ -86,7 +126,107 @@ fn character_list_uses_imported_bank_and_filters() {
 }
 
 #[test]
+fn rdb_replace_accepts_known_target_and_payload() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    std::fs::write(mods_root.join("hair.g1t"), [1, 2, 3, 4]).expect("write payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let output = RdbReplace::call(
+        serde_json::from_value(json!({
+            "target": "MPR_Bound_Character_MPLC012Newgate_hair_kidsalb.g1t",
+            "payload": "hair.g1t"
+        }))
+        .unwrap(),
+    )
+    .expect("replace rdb target");
+
+    assert!(output.accepted);
+    assert_eq!(
+        output.target,
+        "MPR_Bound_Character_MPLC012Newgate_hair_kidsalb.g1t"
+    );
+    assert_eq!(output.payload_size, Some(4));
+    assert!(output.target_hash.is_some());
+}
+
+#[test]
+fn costume_replace_resolves_texture_part_to_rdb_target() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    std::fs::write(mods_root.join("linlin_hair.g1t"), [9, 8, 7, 6]).expect("write payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let output = CostumeReplace::call(
+        serde_json::from_value(json!({
+            "characterId": "big_mom",
+            "slot": "default",
+            "textures": [
+                {
+                    "part": "hair",
+                    "usage": "albedo",
+                    "payload": "linlin_hair.g1t"
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .expect("replace costume texture");
+
+    assert!(output.accepted);
+    assert_eq!(output.character_id, "linlin");
+    assert_eq!(output.replacements.len(), 1);
+    assert_eq!(
+        output.replacements[0].target,
+        "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t"
+    );
+}
+
+#[test]
+fn costume_replace_accepts_exact_file_escape_hatch() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    std::fs::write(mods_root.join("custom.g1t"), [1, 3, 3, 7]).expect("write payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let output = CostumeReplace::call(
+        serde_json::from_value(json!({
+            "characterId": "big_mom",
+            "slot": "default",
+            "files": {
+                "MPR_Bound_Character_MPLC046Linlin_skin_kidss4m.g1t": "custom.g1t"
+            }
+        }))
+        .unwrap(),
+    )
+    .expect("replace exact costume file");
+
+    assert!(output.accepted);
+    assert_eq!(output.replacements.len(), 1);
+    assert_eq!(
+        output.replacements[0].target,
+        "MPR_Bound_Character_MPLC046Linlin_skin_kidss4m.g1t"
+    );
+}
+
+#[test]
 fn moveset_replace_returns_planned_linkdata_target() {
+    let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
     let mods_root = temp.path().join("mods");
     std::fs::create_dir_all(&mods_root).expect("create mods root");
@@ -111,6 +251,7 @@ fn moveset_replace_returns_planned_linkdata_target() {
 
 #[test]
 fn moveset_replace_rejects_payloads_that_escape_mods_root() {
+    let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
     let mods_root = temp.path().join("mods");
     std::fs::create_dir_all(&mods_root).expect("create mods root");
@@ -133,6 +274,7 @@ fn moveset_replace_rejects_payloads_that_escape_mods_root() {
 
 #[test]
 fn player_current_reads_active_character_from_game_context() {
+    let _guard = test_lock();
     unsafe extern "system" fn active_character(
         _host_context: *mut std::ffi::c_void,
         out: *mut Oppw4ActiveCharacter,
@@ -267,6 +409,41 @@ export function bootStatus() {
 }
 
 #[test]
+fn runtime_loads_legacy_loose_rdb_mods_as_generated_scripts() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
+    let legacy_dir = mods_root.join("linlin_legacy").join("CharacterEditor");
+    std::fs::create_dir_all(&legacy_dir).expect("create legacy dir");
+    std::fs::write(
+        legacy_dir.join("MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t"),
+        [4, 5, 6, 7],
+    )
+    .expect("write legacy target");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    let snapshots = runtime
+        .load_mods_from_root(temp.path())
+        .expect("load legacy mods");
+    let status = runtime
+        .vm()
+        .call_function("legacy_linlin_legacy", "legacyStatus", Vec::new())
+        .expect("call legacy status");
+
+    assert_eq!(snapshots.len(), 1);
+    assert_eq!(
+        status,
+        json!({ "id": "legacy_linlin_legacy", "replacements": 1 })
+    );
+    runtime.shutdown().expect("shutdown runtime");
+}
+
+#[test]
 fn runtime_loads_all_mods_from_root_mods_directory() {
     let temp = tempdir().expect("create temp dir");
     write_test_mod(temp.path().join("mods").join("b_mod"), "b_mod", "b");
@@ -309,7 +486,7 @@ fn write_test_mod(path: std::path::PathBuf, id: &str, tag: &str) {
         path.join("main.ts"),
         format!(
             r#"
-const found = character.find({{ id: "zoro" }}).character;
+const found = character.find("zoro").character;
 export function tag() {{
   return "{tag}:" + found.id;
 }}

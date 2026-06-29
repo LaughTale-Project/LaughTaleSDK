@@ -27,7 +27,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             &dist_dir.join("plugins").join("sdk").join("sdk.pdb"),
         )?;
     }
-    write_sdk_plugin_manifest(&dist_dir.join("plugins").join("sdk").join("plugin.toml"))?;
+    let sdk_dir = dist_dir.join("plugins").join("sdk");
+    write_sdk_plugin_manifest(&sdk_dir.join("plugin.toml"))?;
+    copy_dir(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("oppw4-data"),
+        &sdk_dir.join("oppw4-data"),
+    )?;
 
     let generated_dir = dist_dir.join("generated");
     let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(dist_dir.join(".ltsdk-cache")))?;

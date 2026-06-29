@@ -1,0 +1,65 @@
+[CmdletBinding()]
+param(
+    [string]$Toolchain = "+nightly-2026-03-06",
+    [string]$Configuration = "release",
+    [string]$DistDir,
+    [string]$InstallGameRoot,
+    [switch]$SkipTests
+)
+
+$ErrorActionPreference = "Stop"
+
+$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
+if ([string]::IsNullOrWhiteSpace($DistDir)) {
+    $DistDir = Join-Path $RepoRoot "dist"
+}
+$DistDir = [System.IO.Path]::GetFullPath($DistDir)
+
+function Invoke-Step {
+    param(
+        [string]$Name,
+        [scriptblock]$Action
+    )
+    Write-Host "==> $Name"
+    & $Action
+}
+
+Push-Location $RepoRoot
+try {
+    Invoke-Step "generate costume data" {
+        python scripts\generate-costume-data.py
+    }
+
+    if (-not $SkipTests) {
+        Invoke-Step "cargo test" {
+            cargo $Toolchain test --manifest-path Cargo.toml
+        }
+    }
+
+    Invoke-Step "cargo build $Configuration" {
+        cargo $Toolchain build --manifest-path Cargo.toml --$Configuration
+    }
+
+    Invoke-Step "package dist" {
+        cargo $Toolchain run --manifest-path Cargo.toml --bin ltsdk-package --$Configuration -- $DistDir
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($InstallGameRoot)) {
+        $GameRoot = [System.IO.Path]::GetFullPath($InstallGameRoot)
+        if (-not (Test-Path -LiteralPath $GameRoot -PathType Container)) {
+            throw "game root does not exist: $GameRoot"
+        }
+        $PackagedSdkDir = Join-Path $DistDir "plugins\sdk"
+        $InstallSdkDir = Join-Path $GameRoot "plugins\sdk"
+        New-Item -ItemType Directory -Force -Path $InstallSdkDir | Out-Null
+        Invoke-Step "install plugins/sdk" {
+            Copy-Item -Path (Join-Path $PackagedSdkDir "*") -Destination $InstallSdkDir -Recurse -Force
+        }
+        Write-Host "installed LTSDK-2.0 to $InstallSdkDir"
+    }
+
+    Write-Host "next DLL ready: $(Join-Path $DistDir 'plugins\sdk\sdk.dll')"
+}
+finally {
+    Pop-Location
+}

@@ -3,7 +3,8 @@
 use crate::contracts::{
     GameTick, PlayerCharacterChanged, PlayerCharacterChangedPayload, register_ltsdk_contracts,
 };
-use crate::manifest::{ModLoadError, ModManifest, discover_mod_dirs};
+use crate::legacy;
+use crate::manifest::{ModLoadError, ModManifest, discover_legacy_mod_dirs, discover_mod_dirs};
 use std::path::{Path, PathBuf};
 use ts_embed_vm::{ScriptSnapshot, TsVm, VmError, VmOptions};
 
@@ -25,6 +26,14 @@ impl LtsdkRuntimeOptions {
 
 pub struct LtsdkRuntime {
     vm: TsVm,
+}
+
+fn mod_scan_root(root: &Path) -> PathBuf {
+    if root.join("mods").is_dir() {
+        root.join("mods")
+    } else {
+        root.to_path_buf()
+    }
 }
 
 impl LtsdkRuntime {
@@ -57,8 +66,21 @@ impl LtsdkRuntime {
         root: impl AsRef<Path>,
     ) -> Result<Vec<ScriptSnapshot>, ModLoadError> {
         let mut snapshots = Vec::new();
+        let root = root.as_ref();
+        let mods_root = mod_scan_root(root);
         for mod_dir in discover_mod_dirs(root) {
             snapshots.push(self.load_mod_dir(mod_dir)?);
+        }
+        for mod_dir in discover_legacy_mod_dirs(root) {
+            if let Some(script) = legacy::build_legacy_script(&mods_root, &mod_dir)
+                .map_err(ModLoadError::GenerateLegacyScript)?
+            {
+                snapshots.push(
+                    self.vm
+                        .load_script(script.id, script.source)
+                        .map_err(ModLoadError::LoadScript)?,
+                );
+            }
         }
         Ok(snapshots)
     }

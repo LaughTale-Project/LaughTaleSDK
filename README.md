@@ -9,13 +9,15 @@ Ce dossier a commencé comme une phase de planning. Il contient maintenant une p
 LTSDK-2.0 doit fournir une API de scripting OPPW4 propre pour des mods TypeScript:
 
 ```ts
-const whitebeard = character.find({ id: "whitebeard" });
+const whitebeard = character.find("whitebeard").character;
 
 player.onCharacterChanged(event => {
   log.info(`current=${event.currentCharacterId}`);
 });
 
-moveset.replace({ characterId: whitebeard.id, payload: "whitebeard_moveset.bin" });
+if (whitebeard) {
+  moveset.replace({ characterId: whitebeard.id, payload: "whitebeard_moveset.bin" });
+}
 ```
 
 Le moteur TypeScript, le registre de contrats, les callbacks et la génération du SDK TypeScript viennent de `ts-vm-embed`. LTSDK-2.0 ne réécrit pas de VM.
@@ -132,11 +134,33 @@ La génération passe par `ts-vm-embed`; LTSDK-2.0 ne possède pas son propre g�
 - `docs/06-non-goals.md`: ce qu'on ne fait pas dans la première passe.
 - `docs/07-current-status.md`: état actuel après validation in-game et prochains focus.
 - `docs/08-modder-quickstart.md`: usage minimal pour écrire un mod TypeScript LTSDK-2.0.
+### Générer la prochaine DLL
 
+Le chemin recommandé pour préparer une DLL testable est le script unique:
 
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-next-dll.ps1
+```
 
+Il régénère `oppw4-data/costumes.generated.json`, lance les tests, build en release, puis package:
 
+```text
+dist/plugins/sdk/sdk.dll
+dist/generated/tsvm.d.ts
+dist/generated/tsvm.sdk.ts
+```
 
+Pour aller plus vite pendant une itération locale:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-next-dll.ps1 -SkipTests
+```
+
+Pour installer directement dans le jeu:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-next-dll.ps1 -InstallGameRoot "D:\SteamLibrary\steamapps\common\OPPW4"
+```
 
 
 

@@ -1,11 +1,75 @@
 use crate::data::{CharacterInfo, characters, find_character};
-use serde::{Deserialize, Serialize};
-use ts_embed_vm::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
+use serde::de::{self, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
+use ts_embed_vm::{
+    HostContract, HostContractKind, HostFunction, Schema, TsField, TsSchema, TsType, VmError,
+};
 
-#[derive(Debug, Deserialize, TsSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct CharacterFindInput {
     pub id: String,
+}
+
+impl<'de> Deserialize<'de> for CharacterFindInput {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(CharacterFindInputVisitor)
+    }
+}
+
+struct CharacterFindInputVisitor;
+
+impl<'de> Visitor<'de> for CharacterFindInputVisitor {
+    type Value = CharacterFindInput;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a character id string or an object with an id field")
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(CharacterFindInput {
+            id: value.to_string(),
+        })
+    }
+
+    fn visit_string<E>(self, value: String) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(CharacterFindInput { id: value })
+    }
+
+    fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+    where
+        A: de::MapAccess<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct ObjectInput {
+            id: String,
+        }
+
+        let input = ObjectInput::deserialize(de::value::MapAccessDeserializer::new(map))?;
+        Ok(CharacterFindInput { id: input.id })
+    }
+}
+
+impl TsSchema for CharacterFindInput {
+    fn schema_name() -> &'static str {
+        "CharacterFindInput"
+    }
+
+    fn ts_type() -> TsType {
+        TsType::Union(vec![
+            TsType::String,
+            TsType::Object(vec![TsField::required("id", TsType::String)]),
+        ])
+    }
 }
 
 #[derive(Debug, Serialize, TsSchema)]

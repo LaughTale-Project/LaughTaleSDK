@@ -1,0 +1,699 @@
+mod address;
+mod bytes;
+mod catalog;
+mod handles;
+mod hash;
+mod parser;
+mod scan;
+mod source;
+mod tracker;
+mod virtual_file;
+mod virtual_manager;
+
+use std::collections::BTreeMap;
+use std::ffi::{CStr, CString, c_char, c_void};
+use std::io::SeekFrom;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::diagnostics;
+use crate::linkdata::{HostRegisterFileProviderFn, Oppw4FileProvider};
+
+pub use address::{RdbAddressSuffix, RdbPayloadTail, parse_block_tail, parse_payload_tail};
+pub use catalog::{NameHashEntry, parse_name_hash_catalog};
+pub use handles::{VirtualHandle, VirtualHandleTable};
+pub use hash::parse_prefixed_hex_hash;
+pub use parser::{RdbBlock, RdbError, RdbHeader, RdbIndex, parse_rdb};
+pub use scan::{
+    ArchiveScan, ArchiveScanCounts, VirtualizedFile, scan_archive_names_with_catalog,
+    scan_virtualized_names, scan_virtualized_names_with_catalog,
+};
+pub use source::{ReadSeek, ReplacementSource};
+pub use virtual_file::{VirtualFile, open_virtual_replacement};
+pub use virtual_manager::{
+    VirtualManager, VirtualReplacement, build_virtualization_table_from_source,
+};
+
+const ARCHIVES: [&str; 8] = [
+    "CharacterEditor",
+    "FieldEditor4",
+    "KIDSSystemResource",
+    "MaterialEditor",
+    "RRPreview",
+    "ScreenLayout",
+    "SequenceEditor",
+    "system",
+];
+const FILETIME_TICKS_PER_SECOND: u64 = 10_000_000;
+const WINDOWS_TO_UNIX_EPOCH_SECONDS: u64 = 11_644_473_600;
+
+static BACKEND: OnceLock<Mutex<RdbBackend>> = OnceLock::new();
+static CATALOG: OnceLock<BTreeMap<String, NameHashEntry>> = OnceLock::new();
+static CATALOG_ENTRIES: OnceLock<Vec<NameHashEntry>> = OnceLock::new();
+static PLUGIN_ID: OnceLock<CString> = OnceLock::new();
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RdbReplaceReport {
+    pub target_name: String,
+    pub target_hash: u32,
+    pub payload_size: u64,
+    pub patch_count: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RdbReplacement {
+    plugin_id: String,
+    target_name: String,
+    target_hash: u32,
+    payload_path: PathBuf,
+    payload_size: u64,
+    virtual_replacement: Option<VirtualReplacement>,
+}
+
+#[derive(Default)]
+struct RdbBackend {
+    game_root: Option<PathBuf>,
+    replacements: BTreeMap<String, RdbReplacement>,
+    manager: VirtualManager,
+    handle_sources: BTreeMap<u64, ReplacementSource>,
+}
+
+pub fn initialize(game_root: PathBuf) {
+    let backend = backend();
+    if let Ok(mut guard) = backend.lock() {
+        guard.reset(game_root);
+    }
+    diagnostics::write_log("rdb backend initialized");
+}
+
+pub fn register_provider(
+    host_context: *mut c_void,
+    register: HostRegisterFileProviderFn,
+) -> Result<(), String> {
+    let plugin_id = PLUGIN_ID.get_or_init(|| CString::new("ltsdk2.rdb").expect("plugin id"));
+    let provider = Oppw4FileProvider {
+        plugin_id: plugin_id.as_ptr(),
+        provider_context: std::ptr::null_mut(),
+        open_path: Some(provider_open_path),
+        read: Some(provider_read),
+        close: Some(provider_close),
+        size: Some(provider_size),
+        file_time: Some(provider_file_time),
+        seek: Some(provider_seek),
+        patch_read: Some(provider_patch_read),
+    };
+    let code = unsafe { register(host_context, &provider) };
+    if code == 0 {
+        diagnostics::write_log("rdb file provider registered");
+        Ok(())
+    } else {
+        Err(format!("register_file_provider failed code={code}"))
+    }
+}
+
+pub fn replace_file(
+    plugin_id: &str,
+    target: &str,
+    payload_path: &Path,
+) -> Result<RdbReplaceReport, String> {
+    let backend = backend();
+    let mut guard = backend
+        .lock()
+        .map_err(|_| "rdb backend lock poisoned".to_string())?;
+    guard.replace_file(plugin_id, target, payload_path)
+}
+
+pub fn is_known_target_name(target: &str) -> bool {
+    normalize_target_name(target)
+        .ok()
+        .and_then(|target_name| find_catalog_entry(&target_name))
+        .is_some()
+}
+
+pub fn replacement_count() -> usize {
+    BACKEND
+        .get()
+        .and_then(|registry| registry.lock().ok().map(|guard| guard.replacements.len()))
+        .unwrap_or(0)
+}
+
+impl RdbBackend {
+    fn reset(&mut self, game_root: PathBuf) {
+        self.game_root = Some(game_root);
+        self.replacements.clear();
+        self.manager = VirtualManager::default();
+        self.handle_sources.clear();
+    }
+
+    fn replace_file(
+        &mut self,
+        plugin_id: &str,
+        target: &str,
+        payload_path: &Path,
+    ) -> Result<RdbReplaceReport, String> {
+        let target_name = normalize_target_name(target)?;
+        let catalog_entry = find_catalog_entry(&target_name)
+            .ok_or_else(|| format!("unknown RDB target: {target_name}"))?;
+        let metadata = std::fs::metadata(payload_path).map_err(|error| {
+            format!(
+                "failed to read payload metadata {}: {error}",
+                payload_path.display()
+            )
+        })?;
+        if !metadata.is_file() {
+            return Err(format!("payload is not a file: {}", payload_path.display()));
+        }
+        if metadata.len() == 0 {
+            return Err("payload is empty".to_string());
+        }
+
+        let key = target_name.to_ascii_lowercase();
+        if let Some(existing) = self.replacements.get(&key) {
+            if existing.plugin_id != plugin_id {
+                return Err(format!(
+                    "RDB target already owned by {}",
+                    existing.plugin_id
+                ));
+            }
+        }
+
+        let source = ReplacementSource::file(payload_path.to_path_buf());
+        let virtual_replacement =
+            self.resolve_virtual_replacement(&catalog_entry.name, source.clone(), metadata.len());
+        if virtual_replacement.is_none() {
+            diagnostics::write_log(format!(
+                "rdb target registered without archive match target={} payload={}",
+                catalog_entry.name,
+                payload_path.display()
+            ));
+        }
+
+        self.replacements.insert(
+            key,
+            RdbReplacement {
+                plugin_id: plugin_id.to_string(),
+                target_name: catalog_entry.name.clone(),
+                target_hash: catalog_entry.hash,
+                payload_path: payload_path.to_path_buf(),
+                payload_size: metadata.len(),
+                virtual_replacement,
+            },
+        );
+        self.rebuild_manager();
+
+        diagnostics::write_log(format!(
+            "rdb replace registered target={} hash=0x{:08x} payload={} bytes={} patches={} virtual={}",
+            catalog_entry.name,
+            catalog_entry.hash,
+            payload_path.display(),
+            metadata.len(),
+            self.replacements.len(),
+            !self.manager.is_empty()
+        ));
+        Ok(RdbReplaceReport {
+            target_name: catalog_entry.name,
+            target_hash: catalog_entry.hash,
+            payload_size: metadata.len(),
+            patch_count: self.replacements.len(),
+        })
+    }
+
+    fn resolve_virtual_replacement(
+        &self,
+        target_name: &str,
+        source: ReplacementSource,
+        payload_size: u64,
+    ) -> Option<VirtualReplacement> {
+        let game_root = self.game_root.as_ref()?;
+        let rdb_root = rdb_root(game_root);
+        for archive in ARCHIVES {
+            let rdb_path = rdb_root.join(format!("{archive}.rdb"));
+            let Ok(bytes) = std::fs::read(&rdb_path) else {
+                continue;
+            };
+            let Ok(index) = parse_rdb(&bytes) else {
+                diagnostics::write_log(format!(
+                    "{archive}: rdb parse failed path={}",
+                    rdb_path.display()
+                ));
+                continue;
+            };
+            let scan =
+                scan_archive_names_with_catalog(archive, &index, [target_name], catalog_entries());
+            if let Some(replacement) = build_virtualization_table_from_source(
+                &scan,
+                target_name,
+                source.clone(),
+                payload_size,
+            ) {
+                return Some(replacement);
+            }
+        }
+        None
+    }
+
+    fn rebuild_manager(&mut self) {
+        let replacements = self
+            .replacements
+            .values()
+            .filter_map(|replacement| replacement.virtual_replacement.clone())
+            .collect();
+        self.manager = VirtualManager::new(replacements);
+        self.handle_sources.clear();
+    }
+
+    unsafe fn open_path(&mut self, path: &str, out_handle: *mut u64) -> i32 {
+        if out_handle.is_null() {
+            return -1;
+        }
+        if self.manager.is_empty() {
+            return 0;
+        }
+        let file_name = file_name_or_path(path);
+        let opened = self
+            .manager
+            .open_by_path_fragment_with_replacement(&file_name)
+            .ok()
+            .flatten()
+            .or_else(|| {
+                self.manager
+                    .open_by_path_fragment_with_replacement(path)
+                    .ok()
+                    .flatten()
+            });
+        let Some((handle, replacement)) = opened else {
+            return 0;
+        };
+        self.handle_sources
+            .insert(handle.as_raw(), replacement.source.clone());
+        unsafe { *out_handle = handle.as_raw() };
+        diagnostics::write_log(format!(
+            "rdb virtual open file={} archive={} handle={}",
+            replacement.file_name,
+            replacement.archive_name,
+            handle.as_raw()
+        ));
+        1
+    }
+
+    unsafe fn read(
+        &mut self,
+        handle: u64,
+        buffer: *mut u8,
+        bytes_to_read: u32,
+        requested_offset: i64,
+        out_bytes_read: *mut u32,
+    ) -> i32 {
+        if buffer.is_null() {
+            return -1;
+        }
+        let handle = VirtualHandle::from_raw(handle);
+        if requested_offset >= 0
+            && self
+                .manager
+                .seek(handle, SeekFrom::Start(requested_offset as u64))
+                .is_err()
+        {
+            return 0;
+        }
+        let buffer = unsafe { std::slice::from_raw_parts_mut(buffer, bytes_to_read as usize) };
+        let Ok(read) = self.manager.read(handle, buffer) else {
+            return 0;
+        };
+        if !out_bytes_read.is_null() {
+            unsafe { *out_bytes_read = read as u32 };
+        }
+        1
+    }
+
+    fn close(&mut self, handle: u64) -> i32 {
+        let handle = VirtualHandle::from_raw(handle);
+        if self.manager.close(handle) {
+            self.handle_sources.remove(&handle.as_raw());
+            1
+        } else {
+            0
+        }
+    }
+
+    unsafe fn size(&mut self, handle: u64, out_size: *mut u64) -> i32 {
+        if out_size.is_null() {
+            return -1;
+        }
+        let Ok(size) = self.manager.size(VirtualHandle::from_raw(handle)) else {
+            return 0;
+        };
+        unsafe { *out_size = size };
+        1
+    }
+
+    unsafe fn file_time(&self, handle: u64, out_filetime: *mut u64) -> i32 {
+        if out_filetime.is_null() {
+            return -1;
+        }
+        let Some(filetime) = self
+            .handle_sources
+            .get(&handle)
+            .and_then(ReplacementSource::modified_time)
+            .and_then(system_time_to_filetime)
+        else {
+            return 0;
+        };
+        unsafe { *out_filetime = filetime };
+        1
+    }
+
+    unsafe fn seek(
+        &mut self,
+        handle: u64,
+        distance: i64,
+        move_method: u32,
+        out_position: *mut u64,
+    ) -> i32 {
+        let position = match move_method {
+            0 => SeekFrom::Start(distance.max(0) as u64),
+            1 => SeekFrom::Current(distance),
+            2 => SeekFrom::End(distance),
+            _ => return -1,
+        };
+        let Ok(position) = self.manager.seek(VirtualHandle::from_raw(handle), position) else {
+            return 0;
+        };
+        if !out_position.is_null() {
+            unsafe { *out_position = position };
+        }
+        1
+    }
+
+    unsafe fn patch_read(&self, path: &str, read_offset: u64, buffer: *mut u8, len: usize) -> i32 {
+        if buffer.is_null() {
+            return -1;
+        }
+        let Some(tracked) = tracker::tracked_read_from_path(path) else {
+            return 0;
+        };
+        if tracked.kind != tracker::TrackedFileKind::Index {
+            return 0;
+        }
+        let buffer = unsafe { std::slice::from_raw_parts_mut(buffer, len) };
+        let patched = self.manager.patch_archive_index_external_flags(
+            &tracked.archive_name,
+            read_offset,
+            buffer,
+        );
+        if patched > 0 {
+            diagnostics::write_log(format!(
+                "rdb index patch archive={} read=0x{read_offset:x}+0x{len:x} fields={patched}",
+                tracked.archive_name
+            ));
+        }
+        patched as i32
+    }
+}
+
+unsafe extern "system" fn provider_open_path(
+    _context: *mut c_void,
+    path_utf8: *const c_char,
+    out_handle: *mut u64,
+) -> i32 {
+    if path_utf8.is_null() {
+        return -1;
+    }
+    let path = unsafe { CStr::from_ptr(path_utf8) }.to_string_lossy();
+    with_backend(|backend| unsafe { backend.open_path(&path, out_handle) }).unwrap_or(0)
+}
+
+unsafe extern "system" fn provider_read(
+    _context: *mut c_void,
+    handle: u64,
+    buffer: *mut u8,
+    bytes_to_read: u32,
+    requested_offset: i64,
+    out_bytes_read: *mut u32,
+) -> i32 {
+    with_backend(|backend| unsafe {
+        backend.read(
+            handle,
+            buffer,
+            bytes_to_read,
+            requested_offset,
+            out_bytes_read,
+        )
+    })
+    .unwrap_or(0)
+}
+
+unsafe extern "system" fn provider_close(_context: *mut c_void, handle: u64) -> i32 {
+    with_backend(|backend| backend.close(handle)).unwrap_or(0)
+}
+
+unsafe extern "system" fn provider_size(
+    _context: *mut c_void,
+    handle: u64,
+    out_size: *mut u64,
+) -> i32 {
+    with_backend(|backend| unsafe { backend.size(handle, out_size) }).unwrap_or(0)
+}
+
+unsafe extern "system" fn provider_file_time(
+    _context: *mut c_void,
+    handle: u64,
+    out_filetime: *mut u64,
+) -> i32 {
+    with_backend(|backend| unsafe { backend.file_time(handle, out_filetime) }).unwrap_or(0)
+}
+
+unsafe extern "system" fn provider_seek(
+    _context: *mut c_void,
+    handle: u64,
+    distance: i64,
+    move_method: u32,
+    out_position: *mut u64,
+) -> i32 {
+    with_backend(|backend| unsafe { backend.seek(handle, distance, move_method, out_position) })
+        .unwrap_or(0)
+}
+
+unsafe extern "system" fn provider_patch_read(
+    _context: *mut c_void,
+    path_utf8: *const c_char,
+    _os_handle: usize,
+    read_offset: u64,
+    buffer: *mut u8,
+    len: usize,
+) -> i32 {
+    if path_utf8.is_null() {
+        return -1;
+    }
+    let path = unsafe { CStr::from_ptr(path_utf8) }.to_string_lossy();
+    with_backend(|backend| unsafe { backend.patch_read(&path, read_offset, buffer, len) })
+        .unwrap_or(0)
+}
+
+fn backend() -> &'static Mutex<RdbBackend> {
+    BACKEND.get_or_init(|| Mutex::new(RdbBackend::default()))
+}
+
+fn with_backend<T>(action: impl FnOnce(&mut RdbBackend) -> T) -> Option<T> {
+    let backend = BACKEND.get()?;
+    let mut guard = backend.lock().ok()?;
+    Some(action(&mut guard))
+}
+
+fn normalize_target_name(target: &str) -> Result<String, String> {
+    let trimmed = target.trim();
+    if trimmed.is_empty() {
+        return Err("target is empty".to_string());
+    }
+    let path = Path::new(trimmed);
+    if path.components().count() != 1 {
+        return Err("target must be an RDB asset file name".to_string());
+    }
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_string)
+        .ok_or_else(|| "target must be valid UTF-8".to_string())
+}
+
+fn find_catalog_entry(target: &str) -> Option<NameHashEntry> {
+    catalog_by_lower_name()
+        .get(&target.to_ascii_lowercase())
+        .cloned()
+}
+
+fn catalog_by_lower_name() -> &'static BTreeMap<String, NameHashEntry> {
+    CATALOG.get_or_init(|| {
+        catalog_entries()
+            .iter()
+            .cloned()
+            .map(|entry| (entry.name.to_ascii_lowercase(), entry))
+            .collect()
+    })
+}
+
+fn catalog_entries() -> &'static [NameHashEntry] {
+    CATALOG_ENTRIES.get_or_init(|| parse_name_hash_catalog(include_bytes!("name_hash_catalog.txt")))
+}
+
+fn rdb_root(game_root: &Path) -> PathBuf {
+    game_root
+        .join("File")
+        .join("CMN")
+        .join("AssetRelease")
+        .join("Retail")
+}
+
+fn file_name_or_path(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string())
+}
+
+fn system_time_to_filetime(time: SystemTime) -> Option<u64> {
+    let duration = time.duration_since(UNIX_EPOCH).ok()?;
+    let seconds = duration
+        .as_secs()
+        .checked_add(WINDOWS_TO_UNIX_EPOCH_SECONDS)?;
+    seconds
+        .checked_mul(FILETIME_TICKS_PER_SECOND)?
+        .checked_add((duration.subsec_nanos() / 100) as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn catalog_lookup_finds_known_character_texture() {
+        let entry = find_catalog_entry("MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t")
+            .expect("known texture");
+
+        assert_eq!(
+            entry.name,
+            "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t"
+        );
+    }
+
+    #[test]
+    fn normalize_target_rejects_paths() {
+        assert_eq!(
+            normalize_target_name("CharacterEditor/foo.g1t").unwrap_err(),
+            "target must be an RDB asset file name"
+        );
+    }
+
+    #[test]
+    fn backend_resolves_archive_and_patches_index_like_old_patcher() {
+        let temp = tempdir().expect("temp dir");
+        let game_root = temp.path().join("game");
+        let rdb_root = rdb_root(&game_root);
+        std::fs::create_dir_all(&rdb_root).expect("rdb root");
+        let target = "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t";
+        let hash = find_catalog_entry(target).expect("catalog target").hash;
+        std::fs::write(rdb_root.join("CharacterEditor.rdb"), fake_rdb(hash)).expect("rdb fixture");
+        let payload = temp.path().join("hair.g1t");
+        std::fs::write(&payload, [1, 2, 3, 4, 5]).expect("payload");
+        let mut backend = RdbBackend {
+            game_root: Some(game_root),
+            ..RdbBackend::default()
+        };
+
+        let report = backend
+            .replace_file("test", target, &payload)
+            .expect("register replacement");
+        let mut buffer = vec![0xcc; 0x60];
+        let patched = unsafe {
+            backend.patch_read(
+                r"D:\Game\CharacterEditor.rdb",
+                0,
+                buffer.as_mut_ptr(),
+                buffer.len(),
+            )
+        };
+
+        assert_eq!(report.patch_count, 1);
+        assert_eq!(patched, 2);
+        assert_eq!(&buffer[0x38..0x40], &5u64.to_le_bytes());
+        assert_eq!(&buffer[0x4c..0x50], &0x10000u32.to_le_bytes());
+    }
+
+    #[test]
+    fn backend_reset_drops_registered_replacements_and_handles() {
+        let temp = tempdir().expect("temp dir");
+        let game_root = temp.path().join("game");
+        let rdb_root = rdb_root(&game_root);
+        std::fs::create_dir_all(&rdb_root).expect("rdb root");
+        let target = "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t";
+        let hash = find_catalog_entry(target).expect("catalog target").hash;
+        std::fs::write(rdb_root.join("CharacterEditor.rdb"), fake_rdb(hash)).expect("rdb fixture");
+        let payload = temp.path().join("hair.g1t");
+        std::fs::write(&payload, [1, 2, 3, 4]).expect("payload");
+        let mut backend = RdbBackend {
+            game_root: Some(game_root.clone()),
+            ..RdbBackend::default()
+        };
+        backend
+            .replace_file("test", target, &payload)
+            .expect("register replacement");
+        let mut handle = 0;
+        assert_eq!(unsafe { backend.open_path(target, &mut handle) }, 1);
+
+        backend.reset(game_root);
+        let mut next_handle = 0;
+
+        assert!(backend.replacements.is_empty());
+        assert_eq!(unsafe { backend.open_path(target, &mut next_handle) }, 0);
+        assert_eq!(backend.close(handle), 0);
+    }
+
+    #[test]
+    fn backend_provider_opens_and_reads_mod_payload() {
+        let temp = tempdir().expect("temp dir");
+        let game_root = temp.path().join("game");
+        let rdb_root = rdb_root(&game_root);
+        std::fs::create_dir_all(&rdb_root).expect("rdb root");
+        let target = "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t";
+        let hash = find_catalog_entry(target).expect("catalog target").hash;
+        std::fs::write(rdb_root.join("CharacterEditor.rdb"), fake_rdb(hash)).expect("rdb fixture");
+        let payload = temp.path().join("hair.g1t");
+        std::fs::write(&payload, [9, 8, 7, 6]).expect("payload");
+        let mut backend = RdbBackend {
+            game_root: Some(game_root),
+            ..RdbBackend::default()
+        };
+        backend
+            .replace_file("test", target, &payload)
+            .expect("register replacement");
+
+        let mut handle = 0;
+        let opened = unsafe { backend.open_path(target, &mut handle) };
+        let mut size = 0;
+        let sized = unsafe { backend.size(handle, &mut size) };
+        let mut buffer = [0u8; 4];
+        let mut read = 0;
+        let read_code = unsafe { backend.read(handle, buffer.as_mut_ptr(), 4, 0, &mut read) };
+        let closed = backend.close(handle);
+
+        assert_eq!(opened, 1);
+        assert_ne!(handle, 0);
+        assert_eq!(sized, 1);
+        assert_eq!(size, 4);
+        assert_eq!(read_code, 1);
+        assert_eq!(read, 4);
+        assert_eq!(buffer, [9, 8, 7, 6]);
+        assert_eq!(closed, 1);
+    }
+    fn fake_rdb(hash: u32) -> Vec<u8> {
+        let mut bytes = vec![0; 0x50];
+        bytes[0..8].copy_from_slice(b"_DRK0000");
+        bytes[0x08..0x0c].copy_from_slice(&0x20u32.to_le_bytes());
+        bytes[0x10..0x14].copy_from_slice(&1u32.to_le_bytes());
+        bytes[0x20..0x24].copy_from_slice(b"IDRK");
+        bytes[0x28..0x2c].copy_from_slice(&0x30u32.to_le_bytes());
+        bytes[0x44..0x48].copy_from_slice(&hash.to_le_bytes());
+        bytes
+    }
+}

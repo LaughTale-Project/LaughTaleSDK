@@ -9,8 +9,10 @@ pub mod data;
 pub mod diagnostics;
 pub mod ffi;
 pub mod game;
+pub mod legacy;
 pub mod linkdata;
 pub mod manifest;
+pub mod rdb;
 pub mod runtime;
 
 pub use contracts::register_ltsdk_contracts;

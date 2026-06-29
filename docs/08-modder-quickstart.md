@@ -34,14 +34,14 @@ entry = "main.ts"
 ## Trouver un personnage
 
 ```ts
-const whitebeard = character.find({ id: "whitebeard" }).character;
+const whitebeard = character.find("whitebeard").character;
 
 if (!whitebeard) {
   log.info({ message: "whitebeard not found" });
 }
 ```
 
-`character.find` accepte l'id canonique ou un alias. Par exemple `whitebeard` resout vers `newgate`.
+`character.find` accepte la forme courte `character.find("whitebeard")` ou la forme explicite `character.find({ id: "whitebeard" })`. L'id canonique et les alias sont supportes; `whitebeard` resout vers `newgate`.
 
 Pour explorer:
 
@@ -60,7 +60,7 @@ for (const entry of playableWithMovesets.characters) {
 ## Remplacer un moveset
 
 ```ts
-const whitebeard = character.find({ id: "whitebeard" }).character;
+const whitebeard = character.find("whitebeard").character;
 
 if (whitebeard?.moveset) {
   const result = moveset.replace({
@@ -124,3 +124,4 @@ linkdata virtual open file=LINKDATA_A.BIN
 ```
 
 `linkdata virtual open` confirme que le jeu a ouvert l'archive et que LTSDK sert la version reconstruite.
+

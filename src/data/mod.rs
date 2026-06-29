@@ -4,8 +4,12 @@
 //! to make the contracts useful and testable while LTSDK-2.0 stays contract-first.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::OnceLock;
 use ts_embed_vm::TsSchema;
+
+use crate::{diagnostics, game};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]
@@ -19,6 +23,7 @@ pub struct CharacterInfo {
     pub model_id: Option<u32>,
     pub model_stem: Option<String>,
     pub moveset: Option<MovesetInfo>,
+    pub costumes: Vec<CostumeInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TsSchema)]
@@ -26,6 +31,42 @@ pub struct CharacterInfo {
 pub struct MovesetInfo {
     pub linkdata_file: String,
     pub entry: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CostumeInfo {
+    pub id: String,
+    #[serde(alias = "display_name")]
+    pub display_name: String,
+    #[serde(alias = "asset_stem")]
+    pub asset_stem: String,
+    pub kind: String,
+    pub confidence: u32,
+    #[serde(alias = "matched_by")]
+    pub matched_by: Vec<String>,
+    pub assets: BTreeMap<String, Vec<CostumeAssetInfo>>,
+    #[serde(default)]
+    pub textures: Vec<CostumeTextureInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CostumeTextureInfo {
+    pub part: String,
+    pub usage: String,
+    #[serde(alias = "usage_code")]
+    pub usage_code: String,
+    pub variant: Option<String>,
+    pub name: String,
+    pub hash: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CostumeAssetInfo {
+    pub name: String,
+    pub hash: String,
 }
 
 #[must_use]
@@ -71,6 +112,62 @@ fn character_table() -> &'static [CharacterInfo] {
         .as_slice()
 }
 
+fn costumes_by_character() -> &'static BTreeMap<String, Vec<CostumeInfo>> {
+    static COSTUMES: OnceLock<BTreeMap<String, Vec<CostumeInfo>>> = OnceLock::new();
+    COSTUMES.get_or_init(|| match load_costume_bank() {
+        Ok(costumes) => costumes,
+        Err(error) => {
+            diagnostics::write_log(format!("failed to load oppw4 costume data: {error}"));
+            BTreeMap::new()
+        }
+    })
+}
+
+fn load_costume_bank() -> Result<BTreeMap<String, Vec<CostumeInfo>>, String> {
+    let path = costume_data_candidates()
+        .into_iter()
+        .find(|path| path.is_file())
+        .ok_or_else(|| "oppw4-data/costumes.generated.json not found".to_string())?;
+    let source = std::fs::read_to_string(&path)
+        .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
+    serde_json::from_str::<Vec<GeneratedCharacterCostumes>>(&source)
+        .map_err(|error| format!("failed to parse {}: {error}", path.display()))
+        .map(|entries| {
+            diagnostics::write_log(format!("loaded costume data from {}", path.display()));
+            entries
+                .into_iter()
+                .map(|entry| (entry.character_id, entry.costumes))
+                .collect()
+        })
+}
+
+fn costume_data_candidates() -> Vec<PathBuf> {
+    let context = game::context();
+    let mut candidates = Vec::new();
+    if let Some(plugin_root) = context.plugin_root {
+        candidates.push(
+            plugin_root
+                .join("oppw4-data")
+                .join("costumes.generated.json"),
+        );
+    }
+    if let Some(game_root) = context.game_root {
+        candidates.push(
+            game_root
+                .join("plugins")
+                .join("sdk")
+                .join("oppw4-data")
+                .join("costumes.generated.json"),
+        );
+    }
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("oppw4-data")
+            .join("costumes.generated.json"),
+    );
+    candidates
+}
+
 #[derive(Debug, Deserialize)]
 struct GeneratedCharacter {
     canonical: String,
@@ -85,8 +182,19 @@ struct GeneratedCharacter {
     moveset_linkdata_entry: Option<u32>,
 }
 
+#[derive(Debug, Deserialize)]
+struct GeneratedCharacterCostumes {
+    character_id: String,
+    #[serde(default)]
+    costumes: Vec<CostumeInfo>,
+}
+
 impl From<GeneratedCharacter> for CharacterInfo {
     fn from(value: GeneratedCharacter) -> Self {
+        let costumes = costumes_by_character()
+            .get(&value.canonical)
+            .cloned()
+            .unwrap_or_default();
         Self {
             id: value.canonical,
             display_name: value.display_name,
@@ -100,6 +208,7 @@ impl From<GeneratedCharacter> for CharacterInfo {
                 linkdata_file: String::from("LINKDATA_A"),
                 entry,
             }),
+            costumes,
         }
     }
 }

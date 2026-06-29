@@ -153,6 +153,7 @@ pub unsafe extern "system" fn oppw4_sdk_core_initialize(init: *const LoaderSdkIn
         .map(|game_root| game_root.join("mods"));
     set_game_context(init, mod_root.clone());
     initialize_linkdata(init);
+    initialize_rdb(init);
     let log_sink = LoaderLogSink {
         host_context: init.host_context as usize,
         log: init.log,
@@ -196,6 +197,20 @@ fn initialize_linkdata(init: &LoaderSdkInit) {
     }
 }
 
+fn initialize_rdb(init: &LoaderSdkInit) {
+    let Some(game_root) = string_from_c(init.game_root_utf8).map(PathBuf::from) else {
+        diagnostics::write_log("rdb backend skipped: game root missing");
+        return;
+    };
+    crate::rdb::initialize(game_root);
+    let Some(register) = init.register_file_provider else {
+        diagnostics::write_log("rdb provider skipped: register_file_provider missing");
+        return;
+    };
+    if let Err(error) = crate::rdb::register_provider(init.host_context, register) {
+        diagnostics::write_log(format!("rdb provider registration failed: {error}"));
+    }
+}
 #[unsafe(no_mangle)]
 pub extern "system" fn ltsdk_core_is_initialized() -> i32 {
     let runtime = RUNTIME.get_or_init(|| Mutex::new(None));
@@ -518,6 +533,57 @@ mod tests {
         assert_eq!(shutdown_result, LTSDK_OK);
     }
 
+    #[test]
+    fn oppw4_sdk_core_initialize_registers_file_providers() {
+        let _guard = FFI_TEST_LOCK.lock().expect("ffi test lock");
+        unsafe extern "system" fn register_file_provider(
+            host_context: *mut c_void,
+            provider: *const crate::linkdata::Oppw4FileProvider,
+        ) -> i32 {
+            if host_context.is_null() || provider.is_null() {
+                return -1;
+            }
+            let provider = unsafe { &*provider };
+            if provider.plugin_id.is_null() {
+                return -2;
+            }
+            let plugin_id = unsafe { std::ffi::CStr::from_ptr(provider.plugin_id) }
+                .to_string_lossy()
+                .into_owned();
+            let registrations = unsafe { &*(host_context as *const Mutex<Vec<String>>) };
+            registrations
+                .lock()
+                .expect("registrations lock")
+                .push(plugin_id);
+            0
+        }
+
+        let temp = tempdir().expect("temp dir");
+        let game_root = temp.path().join("game");
+        let plugin_root = temp.path().join("plugins").join("sdk");
+        fs::create_dir_all(game_root.join("mods")).expect("mods root");
+        fs::create_dir_all(&plugin_root).expect("plugin root");
+        let game_root = CString::new(game_root.to_string_lossy().as_bytes()).expect("cstring");
+        let plugin_root = CString::new(plugin_root.to_string_lossy().as_bytes()).expect("cstring");
+        let registrations = Mutex::new(Vec::new());
+        let init = LoaderSdkInit {
+            host_context: (&registrations as *const Mutex<Vec<String>>) as *mut c_void,
+            game_root_utf8: game_root.as_ptr(),
+            plugin_root_utf8: plugin_root.as_ptr(),
+            register_file_provider: Some(register_file_provider),
+            ..LoaderSdkInit::default()
+        };
+
+        let init_result = unsafe { oppw4_sdk_core_initialize(&init) };
+        assert!(wait_until_initialized(Duration::from_secs(5)));
+        let shutdown_result = ltsdk_core_shutdown();
+        let mut plugin_ids = registrations.lock().expect("registrations lock").clone();
+        plugin_ids.sort();
+
+        assert_eq!(init_result, LTSDK_OK);
+        assert_eq!(shutdown_result, LTSDK_OK);
+        assert_eq!(plugin_ids, vec!["ltsdk2.linkdata", "ltsdk2.rdb"]);
+    }
     #[test]
     fn oppw4_sdk_core_initialize_loads_game_root_mods() {
         let _guard = FFI_TEST_LOCK.lock().expect("ffi test lock");

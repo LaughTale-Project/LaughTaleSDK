@@ -1,6 +1,6 @@
 use crate::data::find_character;
+use crate::linkdata::LinkDataFile;
 use crate::{diagnostics, game, linkdata};
-use plugin_sdk::linkdata::LinkDataFile;
 use serde::{Deserialize, Serialize};
 use ts_embed_vm::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 
