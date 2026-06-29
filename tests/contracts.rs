@@ -45,6 +45,14 @@ fn character_find_accepts_canonical_id_and_alias() {
     assert_eq!(zoro.id, "zoro");
     assert_eq!(alias.id, "zoro");
     assert_eq!(zoro.moveset.expect("zoro moveset").entry, 69);
+
+    let whitebeard =
+        CharacterFind::call(serde_json::from_value(json!({ "id": "whitebeard" })).unwrap())
+            .expect("find whitebeard")
+            .character
+            .expect("whitebeard exists");
+    assert_eq!(whitebeard.id, "newgate");
+    assert_eq!(whitebeard.moveset.expect("whitebeard moveset").entry, 80);
 }
 
 #[test]

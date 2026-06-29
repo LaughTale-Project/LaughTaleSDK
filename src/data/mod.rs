@@ -61,6 +61,22 @@ pub fn characters() -> Vec<CharacterInfo> {
                 entry: 58,
             }),
         },
+        CharacterInfo {
+            id: String::from("newgate"),
+            display_name: String::from("Edward Newgate"),
+            aliases: vec![
+                String::from("whitebeard"),
+                String::from("edward_newgate"),
+                String::from("barbe_blanche"),
+            ],
+            playable_id: Some(12),
+            runtime_id: Some(12),
+            model_id: Some(12),
+            moveset: Some(MovesetInfo {
+                linkdata_file: String::from("LINKDATA_A"),
+                entry: 80,
+            }),
+        },
     ]
 }
 

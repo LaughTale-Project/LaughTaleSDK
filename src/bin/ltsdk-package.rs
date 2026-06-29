@@ -40,8 +40,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         &PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("examples")
             .join("typescript")
-            .join("zoro_moveset"),
-        &dist_dir.join("mods").join("zoro_moveset"),
+            .join("whitebeard_moveset"),
+        &dist_dir.join("mods").join("whitebeard_moveset"),
     )?;
 
     println!("packaged LTSDK-2.0 to {}", dist_dir.display());

@@ -1,0 +1,4 @@
+id = "whitebeard_moveset_ltsdk2"
+name = "Whitebeard moveset replacement - LTSDK 2.0"
+version = "0.1.0"
+entry = "main.ts"
