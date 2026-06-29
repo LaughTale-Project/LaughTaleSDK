@@ -1,4 +1,6 @@
 use crate::data::find_character;
+use crate::{diagnostics, game, linkdata};
+use plugin_sdk::linkdata::LinkDataFile;
 use serde::{Deserialize, Serialize};
 use ts_embed_vm::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 
@@ -60,6 +62,61 @@ impl HostFunction for MovesetReplace {
                 reason: Some(String::from("character has no known moveset entry")),
             });
         };
+
+        let payload_path = match game::resolve_mod_payload(&input.payload) {
+            Ok(path) => path,
+            Err(reason) => {
+                diagnostics::write_log(format!(
+                    "moveset.replace rejected character={} payload={} reason={reason}",
+                    character.id, input.payload
+                ));
+                return Ok(MovesetReplaceOutput {
+                    accepted: false,
+                    character_id: character.id,
+                    payload: input.payload,
+                    linkdata_file: Some(moveset.linkdata_file),
+                    entry: Some(moveset.entry),
+                    reason: Some(reason),
+                });
+            }
+        };
+        let payload_bytes = match std::fs::read(&payload_path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                return Ok(MovesetReplaceOutput {
+                    accepted: false,
+                    character_id: character.id,
+                    payload: input.payload,
+                    linkdata_file: Some(moveset.linkdata_file),
+                    entry: Some(moveset.entry),
+                    reason: Some(format!(
+                        "failed to read payload {}: {error}",
+                        payload_path.display()
+                    )),
+                });
+            }
+        };
+        if let Err(error) = linkdata::replace_entry(
+            "ltsdk2.moveset",
+            LinkDataFile::A,
+            moveset.entry,
+            payload_bytes,
+        ) {
+            return Ok(MovesetReplaceOutput {
+                accepted: false,
+                character_id: character.id,
+                payload: input.payload,
+                linkdata_file: Some(moveset.linkdata_file),
+                entry: Some(moveset.entry),
+                reason: Some(error),
+            });
+        }
+        diagnostics::write_log(format!(
+            "moveset.replace registered character={} entry={} payload={}",
+            character.id,
+            moveset.entry,
+            payload_path.display()
+        ));
 
         Ok(MovesetReplaceOutput {
             accepted: true,

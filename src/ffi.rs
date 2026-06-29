@@ -1,6 +1,8 @@
 //! Minimal C ABI exported by `sdk.dll`.
 
 use crate::diagnostics;
+use crate::game::{self, GameContext};
+use crate::linkdata::HostRegisterFileProviderFn;
 use crate::{LtsdkRuntime, LtsdkRuntimeOptions};
 use std::ffi::{CStr, c_char, c_void};
 use std::path::PathBuf;
@@ -16,6 +18,50 @@ pub const LTSDK_ERR_NOT_INITIALIZED: i32 = -4;
 pub const LTSDK_ERR_RUNTIME: i32 = -5;
 
 pub type LoaderLogFn = unsafe extern "system" fn(context: *mut c_void, message_utf8: *const c_char);
+pub type HostModuleBaseFn = unsafe extern "system" fn(host_context: *mut c_void) -> usize;
+pub type HostReadMemoryFn = unsafe extern "system" fn(
+    host_context: *mut c_void,
+    address: usize,
+    out: *mut u8,
+    len: usize,
+) -> i32;
+pub type HostWriteMemoryFn = unsafe extern "system" fn(
+    host_context: *mut c_void,
+    address: usize,
+    bytes: *const u8,
+    len: usize,
+) -> i32;
+pub type HostScanMemoryFn = unsafe extern "system" fn(
+    host_context: *mut c_void,
+    pattern: *const u8,
+    mask: *const u8,
+    len: usize,
+) -> usize;
+pub type HostGameStatusFn =
+    unsafe extern "system" fn(host_context: *mut c_void, out_status: *mut Oppw4GameStatus) -> i32;
+pub type HostActiveCharacterFn =
+    unsafe extern "system" fn(host_context: *mut c_void, out: *mut Oppw4ActiveCharacter) -> i32;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Oppw4GameStatus {
+    pub phase: u32,
+    pub flags: u32,
+    pub observed_file_opens: u32,
+    pub seconds_since_host_start: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Oppw4ActiveCharacter {
+    pub runtime_id: u16,
+    pub alt_id: u16,
+    pub flags: u32,
+    pub local_player: usize,
+    pub fx_owner: usize,
+    pub source: usize,
+    pub sequence: u64,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -27,6 +73,13 @@ pub struct LoaderSdkInit {
     pub plugin_root_utf8: *const c_char,
     pub session_stamp_utf8: *const c_char,
     pub log: Option<LoaderLogFn>,
+    pub module_base: Option<HostModuleBaseFn>,
+    pub read_memory: Option<HostReadMemoryFn>,
+    pub write_memory: Option<HostWriteMemoryFn>,
+    pub scan_memory: Option<HostScanMemoryFn>,
+    pub register_file_provider: Option<HostRegisterFileProviderFn>,
+    pub game_status: Option<HostGameStatusFn>,
+    pub active_character: Option<HostActiveCharacterFn>,
 }
 
 impl Default for LoaderSdkInit {
@@ -39,6 +92,13 @@ impl Default for LoaderSdkInit {
             plugin_root_utf8: std::ptr::null(),
             session_stamp_utf8: std::ptr::null(),
             log: None,
+            module_base: None,
+            read_memory: None,
+            write_memory: None,
+            scan_memory: None,
+            register_file_provider: None,
+            game_status: None,
+            active_character: None,
         }
     }
 }
@@ -64,6 +124,7 @@ pub unsafe extern "system" fn ltsdk_core_initialize(init: *const LoaderSdkInit) 
     init_file_log(init);
     diagnostics::write_log("ltsdk_core_initialize entered");
     let mod_root = string_from_c(init.plugin_root_utf8).map(PathBuf::from);
+    set_game_context(init, mod_root.clone());
     match initialize_runtime(cache_dir, mod_root.as_deref()) {
         Ok(()) => {
             log_to_loader(init, "LTSDK-2.0 initialized");
@@ -88,6 +149,8 @@ pub unsafe extern "system" fn oppw4_sdk_core_initialize(init: *const LoaderSdkIn
     let mod_root = string_from_c(init.game_root_utf8)
         .map(PathBuf::from)
         .map(|game_root| game_root.join("mods"));
+    set_game_context(init, mod_root.clone());
+    initialize_linkdata(init);
     let log_sink = LoaderLogSink {
         host_context: init.host_context as usize,
         log: init.log,
@@ -100,6 +163,31 @@ pub unsafe extern "system" fn oppw4_sdk_core_initialize(init: *const LoaderSdkIn
             LTSDK_OK
         }
         Err(code) => code,
+    }
+}
+
+fn set_game_context(init: &LoaderSdkInit, mod_root: Option<PathBuf>) {
+    let game_root = string_from_c(init.game_root_utf8).map(PathBuf::from);
+    let plugin_root = string_from_c(init.plugin_root_utf8).map(PathBuf::from);
+    game::set_context(GameContext {
+        game_root,
+        mods_root: mod_root,
+        plugin_root,
+    });
+}
+
+fn initialize_linkdata(init: &LoaderSdkInit) {
+    let Some(game_root) = string_from_c(init.game_root_utf8).map(PathBuf::from) else {
+        diagnostics::write_log("linkdata backend skipped: game root missing");
+        return;
+    };
+    crate::linkdata::initialize(game_root);
+    let Some(register) = init.register_file_provider else {
+        diagnostics::write_log("linkdata provider skipped: register_file_provider missing");
+        return;
+    };
+    if let Err(error) = crate::linkdata::register_provider(init.host_context, register) {
+        diagnostics::write_log(format!("linkdata provider registration failed: {error}"));
     }
 }
 

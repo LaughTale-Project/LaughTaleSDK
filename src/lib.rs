@@ -8,6 +8,8 @@ pub mod contracts;
 pub mod data;
 pub mod diagnostics;
 pub mod ffi;
+pub mod game;
+pub mod linkdata;
 pub mod manifest;
 pub mod runtime;
 

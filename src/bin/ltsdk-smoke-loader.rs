@@ -6,6 +6,8 @@ use std::ffi::{CString, c_char, c_void};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use ltsdk::linkdata::Oppw4FileProvider;
+
 type Initialize = unsafe extern "system" fn(*const LoaderSdkInit) -> i32;
 type IsInitialized = unsafe extern "system" fn() -> i32;
 type Shutdown = unsafe extern "system" fn() -> i32;
@@ -35,6 +37,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         game_root_utf8: game_root.as_ptr(),
         plugin_root_utf8: plugin_root.as_ptr(),
         log: Some(loader_log),
+        register_file_provider: Some(register_file_provider),
         ..LoaderSdkInit::default()
     };
 
@@ -71,6 +74,17 @@ fn wait_until_initialized(is_initialized: &Symbol<IsInitialized>, timeout: Durat
         std::thread::sleep(Duration::from_millis(10));
     }
     false
+}
+
+unsafe extern "system" fn register_file_provider(
+    _context: *mut c_void,
+    provider: *const Oppw4FileProvider,
+) -> i32 {
+    if provider.is_null() {
+        return -1;
+    }
+    println!("[loader] virtual file provider registered");
+    0
 }
 
 unsafe extern "system" fn loader_log(_context: *mut c_void, message_utf8: *const c_char) {

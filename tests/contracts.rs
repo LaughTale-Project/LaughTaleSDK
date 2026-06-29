@@ -1,4 +1,5 @@
 use ltsdk::contracts::{CharacterFind, MovesetReplace, PlayerCharacterChanged};
+use ltsdk::game::{self, GameContext};
 use ltsdk::runtime::{LtsdkRuntime, LtsdkRuntimeOptions};
 use serde_json::json;
 use tempfile::tempdir;
@@ -48,6 +49,15 @@ fn character_find_accepts_canonical_id_and_alias() {
 
 #[test]
 fn moveset_replace_returns_planned_linkdata_target() {
+    let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    std::fs::write(mods_root.join("zoro.bin"), [1, 2, 3, 4]).expect("write payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
     let output = MovesetReplace::call(
         serde_json::from_value(json!({ "characterId": "zoro", "payload": "zoro.bin" })).unwrap(),
     )
