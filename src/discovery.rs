@@ -130,18 +130,12 @@ impl ModDiscovery {
         fs::create_dir_all(&generated_dir).map_err(DiscoveryError::Io)?;
         let generated_ts = generated_dir.join(format!("{}.ts", sanitize_file_name(script_id)));
         fs::write(&generated_ts, source).map_err(DiscoveryError::Io)?;
-        let repacked = self.repacked_zip_path(zip_path);
-        repack_directory(&package_root, &repacked)?;
-        Ok(repacked)
+        repack_directory(&package_root, zip_path)?;
+        Ok(zip_path.to_path_buf())
     }
 
     fn zip_package_root(&self, zip_path: &Path) -> PathBuf {
         self.cache_dir.join(zip_package_stem(zip_path))
-    }
-
-    fn repacked_zip_path(&self, zip_path: &Path) -> PathBuf {
-        self.cache_dir
-            .join(format!("{}.ltsdk.zip", zip_package_stem(zip_path)))
     }
 }
 
@@ -394,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn discovery_unpacks_zip_and_generates_repacked_copy_with_ts() {
+    fn discovery_unpacks_zip_and_rewrites_original_with_generated_ts() {
         let temp = tempdir().expect("temp dir");
         let mods = temp.path().join("mods");
         fs::create_dir_all(&mods).expect("mods dir");
@@ -410,12 +404,6 @@ mod tests {
         let output = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
             .discover()
             .expect("discover");
-        let generated_zip = temp
-            .path()
-            .join("cache")
-            .join("discovery")
-            .join("legacy.ltsdk.zip");
-
         assert_eq!(output.mods.len(), 1);
         assert!(
             output
@@ -423,7 +411,21 @@ mod tests {
                 .iter()
                 .any(|root| root.ends_with("legacy"))
         );
-        assert!(generated_zip.is_file());
+        assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_legacy.ts");
+        assert!(
+            !temp
+                .path()
+                .join("cache")
+                .join("discovery")
+                .join("legacy.ltsdk.zip")
+                .exists()
+        );
+    }
+
+    fn assert_zip_contains(path: &Path, expected: &str) {
+        let file = File::open(path).expect("zip file");
+        let mut archive = zip::ZipArchive::new(file).expect("zip archive");
+        assert!(archive.by_name(expected).is_ok(), "missing {expected}");
     }
 
     fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {

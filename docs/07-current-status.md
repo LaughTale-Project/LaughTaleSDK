@@ -87,7 +87,7 @@ La verticale RDB/costume est maintenant branchee et testee hors jeu:
 - `costume.replace` resolve les costumes depuis `oppw4-data/costumes.generated.json`;
 - les mods legacy sans `mod.toml` sont convertis en script TS qui appelle `rdb.replace`.
 
-Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip`, genere le TS legacy, peut repack une copie `.ltsdk.zip` avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. `rdb` ne connait pas les zips; il reste execute via le TS genere ou ecrit par le moddeur.
+Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip`, genere le TS legacy, repack le `.zip` original avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. `rdb` ne connait pas les zips; il reste execute via le TS genere ou ecrit par le moddeur.
 
 Ce qu'il manque pour dire que la partie costume est prouvee en jeu: un vrai mod costume/legacy `.g1t` a lancer dans OPPW4. On n'a pas fabrique de faux payload pour eviter un test dangereux.
 

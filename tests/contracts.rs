@@ -476,12 +476,14 @@ fn runtime_loads_legacy_zip_rdb_mods_as_generated_scripts() {
         status,
         json!({ "id": "legacy_linlin_zip", "replacements": 1 })
     );
+    assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_linlin_zip.ts");
     assert!(
-        temp.path()
+        !temp
+            .path()
             .join("cache")
             .join("discovery")
             .join("linlin_zip.ltsdk.zip")
-            .is_file()
+            .exists()
     );
     runtime.shutdown().expect("shutdown runtime");
 }
@@ -537,6 +539,12 @@ export function tag() {{
         ),
     )
     .expect("write main");
+}
+
+fn assert_zip_contains(path: &std::path::Path, expected: &str) {
+    let file = std::fs::File::open(path).expect("zip file");
+    let mut archive = zip::ZipArchive::new(file).expect("zip archive");
+    assert!(archive.by_name(expected).is_ok(), "missing {expected}");
 }
 
 fn write_zip(path: &std::path::Path, entries: &[(&str, &[u8])]) {
