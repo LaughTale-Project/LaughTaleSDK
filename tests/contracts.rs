@@ -442,6 +442,49 @@ fn runtime_loads_legacy_loose_rdb_mods_as_generated_scripts() {
     );
     runtime.shutdown().expect("shutdown runtime");
 }
+#[test]
+fn runtime_loads_legacy_zip_rdb_mods_as_generated_scripts() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    let zip_path = mods_root.join("linlin_zip.zip");
+    write_zip(
+        &zip_path,
+        &[(
+            "CharacterEditor/MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+            &[8, 7, 6, 5][..],
+        )],
+    );
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    let snapshots = runtime
+        .load_mods_from_root(temp.path())
+        .expect("load legacy zip mods");
+    let status = runtime
+        .vm()
+        .call_function("legacy_linlin_zip", "legacyStatus", Vec::new())
+        .expect("call legacy zip status");
+
+    assert_eq!(snapshots.len(), 1);
+    assert_eq!(
+        status,
+        json!({ "id": "legacy_linlin_zip", "replacements": 1 })
+    );
+    assert!(
+        temp.path()
+            .join("cache")
+            .join("discovery")
+            .join("linlin_zip.ltsdk.zip")
+            .is_file()
+    );
+    runtime.shutdown().expect("shutdown runtime");
+}
 
 #[test]
 fn runtime_loads_all_mods_from_root_mods_directory() {
@@ -494,4 +537,16 @@ export function tag() {{
         ),
     )
     .expect("write main");
+}
+
+fn write_zip(path: &std::path::Path, entries: &[(&str, &[u8])]) {
+    let file = std::fs::File::create(path).expect("zip file");
+    let mut writer = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default();
+    for (name, bytes) in entries {
+        writer.start_file(*name, options).expect("start zip file");
+        use std::io::Write as _;
+        writer.write_all(bytes).expect("write zip bytes");
+    }
+    writer.finish().expect("finish zip");
 }

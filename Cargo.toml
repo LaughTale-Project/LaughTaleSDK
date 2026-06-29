@@ -13,6 +13,7 @@ serde_json = "1.0.145"
 toml = "0.9.8"
 libloading = "0.8.9"
 flate2 = "1.1.4"
+zip = "6.0.0"
 ts_embed_vm = { path = "D:/ts-vm-embed", features = ["derive"] }
 
 [dev-dependencies]

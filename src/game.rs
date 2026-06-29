@@ -11,6 +11,7 @@ pub struct GameContext {
     pub game_root: Option<PathBuf>,
     pub mods_root: Option<PathBuf>,
     pub plugin_root: Option<PathBuf>,
+    pub payload_roots: Vec<PathBuf>,
     pub host_context: usize,
     pub game_status: Option<HostGameStatusFn>,
     pub active_character: Option<HostActiveCharacterFn>,
@@ -57,16 +58,24 @@ pub fn resolve_mod_payload(payload: &str) -> Result<PathBuf, String> {
         return Err("mods root is not initialized".to_string());
     };
 
-    let direct = mods_root.join(payload);
-    if direct.is_file() {
-        return Ok(direct);
+    let mut roots = Vec::new();
+    roots.push(mods_root);
+    roots.extend(context.payload_roots);
+
+    for root in &roots {
+        let direct = root.join(payload);
+        if direct.is_file() {
+            return Ok(direct);
+        }
     }
 
     if raw.components().count() > 1 {
-        return Err(format!("payload not found under mods root: {payload}"));
+        return Err(format!(
+            "payload not found under discovered payload roots: {payload}"
+        ));
     }
 
-    let mut stack = vec![mods_root];
+    let mut stack = roots;
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
@@ -86,7 +95,9 @@ pub fn resolve_mod_payload(payload: &str) -> Result<PathBuf, String> {
         }
     }
 
-    Err(format!("payload not found under mods root: {payload}"))
+    Err(format!(
+        "payload not found under discovered payload roots: {payload}"
+    ))
 }
 
 #[must_use]

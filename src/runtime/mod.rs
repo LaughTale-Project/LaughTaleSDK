@@ -3,8 +3,9 @@
 use crate::contracts::{
     GameTick, PlayerCharacterChanged, PlayerCharacterChangedPayload, register_ltsdk_contracts,
 };
-use crate::legacy;
-use crate::manifest::{ModLoadError, ModManifest, discover_legacy_mod_dirs, discover_mod_dirs};
+use crate::discovery::{DiscoveredMod, ModDiscovery};
+use crate::game;
+use crate::manifest::{ModLoadError, ModManifest};
 use std::path::{Path, PathBuf};
 use ts_embed_vm::{ScriptSnapshot, TsVm, VmError, VmOptions};
 
@@ -12,6 +13,7 @@ use ts_embed_vm::{ScriptSnapshot, TsVm, VmError, VmOptions};
 pub struct LtsdkRuntimeOptions {
     pub cache_dir: PathBuf,
     pub worker_threads: usize,
+    pub discovery_cache_dir: PathBuf,
 }
 
 impl LtsdkRuntimeOptions {
@@ -20,31 +22,34 @@ impl LtsdkRuntimeOptions {
         Self {
             cache_dir: cache_dir.into(),
             worker_threads: 1,
+            discovery_cache_dir: PathBuf::new(),
         }
     }
 }
 
 pub struct LtsdkRuntime {
     vm: TsVm,
-}
-
-fn mod_scan_root(root: &Path) -> PathBuf {
-    if root.join("mods").is_dir() {
-        root.join("mods")
-    } else {
-        root.to_path_buf()
-    }
+    discovery_cache_dir: PathBuf,
 }
 
 impl LtsdkRuntime {
     pub fn new(options: LtsdkRuntimeOptions) -> Result<Self, VmError> {
+        let cache_dir = options.cache_dir;
+        let discovery_cache_dir = if options.discovery_cache_dir.as_os_str().is_empty() {
+            cache_dir.join("discovery")
+        } else {
+            options.discovery_cache_dir
+        };
         let vm = TsVm::new(VmOptions {
-            cache_dir: options.cache_dir,
+            cache_dir: cache_dir.clone(),
             worker_threads: options.worker_threads,
             ..VmOptions::default()
         })?;
         register_ltsdk_contracts(vm.registry())?;
-        Ok(Self { vm })
+        Ok(Self {
+            vm,
+            discovery_cache_dir,
+        })
     }
 
     #[must_use]
@@ -65,21 +70,34 @@ impl LtsdkRuntime {
         &self,
         root: impl AsRef<Path>,
     ) -> Result<Vec<ScriptSnapshot>, ModLoadError> {
+        let discovered = ModDiscovery::new(root.as_ref(), self.discovery_cache_dir.clone())
+            .discover()
+            .map_err(|error| ModLoadError::Discovery(Box::new(error)))?;
+        let mut context = game::context();
+        context
+            .payload_roots
+            .extend(discovered.payload_roots.clone());
+        context.payload_roots.sort();
+        context.payload_roots.dedup();
+        game::set_context(context);
+
         let mut snapshots = Vec::new();
-        let root = root.as_ref();
-        let mods_root = mod_scan_root(root);
-        for mod_dir in discover_mod_dirs(root) {
-            snapshots.push(self.load_mod_dir(mod_dir)?);
-        }
-        for mod_dir in discover_legacy_mod_dirs(root) {
-            if let Some(script) = legacy::build_legacy_script(&mods_root, &mod_dir)
-                .map_err(ModLoadError::GenerateLegacyScript)?
-            {
-                snapshots.push(
-                    self.vm
-                        .load_script(script.id, script.source)
-                        .map_err(ModLoadError::LoadScript)?,
-                );
+        for discovered_mod in discovered.mods {
+            match discovered_mod {
+                DiscoveredMod::Project { id, entry, .. } => {
+                    snapshots.push(
+                        self.vm
+                            .load_script_project(id, entry)
+                            .map_err(ModLoadError::LoadScript)?,
+                    );
+                }
+                DiscoveredMod::GeneratedScript { id, source } => {
+                    snapshots.push(
+                        self.vm
+                            .load_script(id, source)
+                            .map_err(ModLoadError::LoadScript)?,
+                    );
+                }
             }
         }
         Ok(snapshots)

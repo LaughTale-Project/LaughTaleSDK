@@ -4,8 +4,6 @@ use serde::Deserialize;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use crate::rdb;
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModManifest {
     pub id: String,
@@ -89,84 +87,6 @@ impl RawManifest {
     }
 }
 
-pub fn discover_mod_dirs(root: impl AsRef<Path>) -> Vec<PathBuf> {
-    let scan_root = mod_scan_root(root.as_ref());
-    let Ok(entries) = fs::read_dir(scan_root) else {
-        return Vec::new();
-    };
-    let mut mods = entries
-        .flatten()
-        .filter_map(|entry| {
-            let path = entry.path();
-            let file_type = entry.file_type().ok()?;
-            if file_type.is_dir() && path.join("mod.toml").is_file() {
-                Some(path)
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    mods.sort_by_key(|path| path.to_string_lossy().to_ascii_lowercase());
-    mods
-}
-
-pub fn discover_legacy_mod_dirs(root: impl AsRef<Path>) -> Vec<PathBuf> {
-    let scan_root = mod_scan_root(root.as_ref());
-    let Ok(entries) = fs::read_dir(scan_root) else {
-        return Vec::new();
-    };
-    let mut mods = entries
-        .flatten()
-        .filter_map(|entry| {
-            let path = entry.path();
-            let file_type = entry.file_type().ok()?;
-            if file_type.is_dir()
-                && !path.join("mod.toml").is_file()
-                && contains_known_rdb_file(&path)
-            {
-                Some(path)
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    mods.sort_by_key(|path| path.to_string_lossy().to_ascii_lowercase());
-    mods
-}
-
-fn mod_scan_root(root: &Path) -> PathBuf {
-    if root.join("mods").is_dir() {
-        root.join("mods")
-    } else {
-        root.to_path_buf()
-    }
-}
-
-fn contains_known_rdb_file(dir: &Path) -> bool {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return false;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-        if file_type.is_dir() {
-            if contains_known_rdb_file(&path) {
-                return true;
-            }
-        } else if file_type.is_file()
-            && path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(rdb::is_known_target_name)
-        {
-            return true;
-        }
-    }
-    false
-}
-
 fn validate_relative_entry(path: &Path) -> Result<(), ModLoadError> {
     if path.as_os_str().is_empty() {
         return Err(ModLoadError::InvalidManifest(String::from(
@@ -203,6 +123,7 @@ pub enum ModLoadError {
     },
     InvalidManifest(String),
     GenerateLegacyScript(std::io::Error),
+    Discovery(Box<crate::discovery::DiscoveryError>),
     LoadScript(ts_embed_vm::VmError),
 }
 
@@ -219,6 +140,7 @@ impl std::fmt::Display for ModLoadError {
             Self::GenerateLegacyScript(source) => {
                 write!(formatter, "failed to generate legacy mod script: {source}")
             }
+            Self::Discovery(source) => write!(formatter, "failed to discover mods: {source}"),
             Self::LoadScript(source) => write!(formatter, "failed to load mod script: {source}"),
         }
     }
@@ -273,24 +195,5 @@ mod tests {
         let error = ModManifest::read_from_dir(temp.path()).expect_err("reject escape");
 
         assert!(error.to_string().contains("inside the mod directory"));
-    }
-
-    #[test]
-    fn discovers_top_level_mods_or_mods_subdir() {
-        let temp = tempdir().expect("temp dir");
-        fs::create_dir_all(temp.path().join("mods").join("b")).expect("create b");
-        fs::create_dir_all(temp.path().join("mods").join("a")).expect("create a");
-        fs::write(temp.path().join("mods").join("b").join("mod.toml"), "").expect("write b");
-        fs::write(temp.path().join("mods").join("a").join("mod.toml"), "").expect("write a");
-
-        let mods = discover_mod_dirs(temp.path());
-
-        assert_eq!(
-            mods,
-            vec![
-                temp.path().join("mods").join("a"),
-                temp.path().join("mods").join("b")
-            ]
-        );
     }
 }

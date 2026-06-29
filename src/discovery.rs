@@ -1,0 +1,439 @@
+//! Mod discovery owns folders, zip packages, and generated TypeScript scripts.
+
+use std::{
+    fs::{self, File},
+    io::{Read, Write},
+    path::{Component, Path, PathBuf},
+};
+
+use crate::{legacy, manifest::ModManifest};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DiscoveredMod {
+    Project {
+        id: String,
+        root: PathBuf,
+        entry: PathBuf,
+    },
+    GeneratedScript {
+        id: String,
+        source: String,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DiscoveryOutput {
+    pub mods: Vec<DiscoveredMod>,
+    pub payload_roots: Vec<PathBuf>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ModDiscovery {
+    root: PathBuf,
+    cache_dir: PathBuf,
+}
+
+impl ModDiscovery {
+    pub fn new(root: impl Into<PathBuf>, cache_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            root: root.into(),
+            cache_dir: cache_dir.into(),
+        }
+    }
+
+    pub fn discover(&self) -> Result<DiscoveryOutput, DiscoveryError> {
+        let mods_root = mod_scan_root(&self.root);
+        let mut output = DiscoveryOutput::default();
+        if mods_root.is_dir() {
+            output.payload_roots.push(mods_root.clone());
+            self.discover_directory_mods(&mods_root, &mut output)?;
+            self.discover_zip_mods(&mods_root, &mut output)?;
+        }
+        output.mods.sort_by(|left, right| left.id().cmp(right.id()));
+        output.payload_roots.sort();
+        output.payload_roots.dedup();
+        Ok(output)
+    }
+
+    fn discover_directory_mods(
+        &self,
+        mods_root: &Path,
+        output: &mut DiscoveryOutput,
+    ) -> Result<(), DiscoveryError> {
+        let Ok(entries) = fs::read_dir(mods_root) else {
+            return Ok(());
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if !file_type.is_dir() {
+                continue;
+            }
+            if path.join("mod.toml").is_file() {
+                output.mods.push(project_from_manifest(&path)?);
+            } else if let Some(script) = legacy::build_legacy_script(mods_root, &path)
+                .map_err(DiscoveryError::LegacyScript)?
+            {
+                output.mods.push(DiscoveredMod::GeneratedScript {
+                    id: script.id,
+                    source: script.source,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn discover_zip_mods(
+        &self,
+        mods_root: &Path,
+        output: &mut DiscoveryOutput,
+    ) -> Result<(), DiscoveryError> {
+        for zip_path in collect_zip_paths(mods_root) {
+            let unpacked_root = self.unpack_zip_mod(&zip_path)?;
+            output.payload_roots.push(unpacked_root.clone());
+            if unpacked_root.join("mod.toml").is_file() {
+                output.mods.push(project_from_manifest(&unpacked_root)?);
+            } else if let Some(script) = legacy::build_legacy_script(&unpacked_root, &unpacked_root)
+                .map_err(DiscoveryError::LegacyScript)?
+            {
+                self.repack_zip_with_generated_ts(&zip_path, &script.id, &script.source)?;
+                output.mods.push(DiscoveredMod::GeneratedScript {
+                    id: script.id,
+                    source: script.source,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    pub fn unpack_zip_mod(&self, zip_path: &Path) -> Result<PathBuf, DiscoveryError> {
+        let package_root = self.zip_package_root(zip_path);
+        if package_root.exists() {
+            fs::remove_dir_all(&package_root).map_err(DiscoveryError::Io)?;
+        }
+        fs::create_dir_all(&package_root).map_err(DiscoveryError::Io)?;
+        unpack_zip(zip_path, &package_root)?;
+        Ok(package_root)
+    }
+
+    pub fn repack_zip_with_generated_ts(
+        &self,
+        zip_path: &Path,
+        script_id: &str,
+        source: &str,
+    ) -> Result<PathBuf, DiscoveryError> {
+        let package_root = self.zip_package_root(zip_path);
+        fs::create_dir_all(&package_root).map_err(DiscoveryError::Io)?;
+        let generated_dir = package_root.join(".ltsdk-generated");
+        fs::create_dir_all(&generated_dir).map_err(DiscoveryError::Io)?;
+        let generated_ts = generated_dir.join(format!("{}.ts", sanitize_file_name(script_id)));
+        fs::write(&generated_ts, source).map_err(DiscoveryError::Io)?;
+        let repacked = self.repacked_zip_path(zip_path);
+        repack_directory(&package_root, &repacked)?;
+        Ok(repacked)
+    }
+
+    fn zip_package_root(&self, zip_path: &Path) -> PathBuf {
+        self.cache_dir.join(zip_package_stem(zip_path))
+    }
+
+    fn repacked_zip_path(&self, zip_path: &Path) -> PathBuf {
+        self.cache_dir
+            .join(format!("{}.ltsdk.zip", zip_package_stem(zip_path)))
+    }
+}
+
+impl DiscoveredMod {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Project { id, .. } | Self::GeneratedScript { id, .. } => id,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum DiscoveryError {
+    Io(std::io::Error),
+    Zip(zip::result::ZipError),
+    Manifest(crate::manifest::ModLoadError),
+    LegacyScript(std::io::Error),
+    UnsafeZipEntry(String),
+}
+
+impl std::fmt::Display for DiscoveryError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(source) => write!(formatter, "discovery io failed: {source}"),
+            Self::Zip(source) => write!(formatter, "zip package failed: {source}"),
+            Self::Manifest(source) => write!(formatter, "manifest discovery failed: {source}"),
+            Self::LegacyScript(source) => {
+                write!(formatter, "legacy script generation failed: {source}")
+            }
+            Self::UnsafeZipEntry(entry) => write!(formatter, "unsafe zip entry: {entry}"),
+        }
+    }
+}
+
+impl std::error::Error for DiscoveryError {}
+
+fn project_from_manifest(mod_dir: &Path) -> Result<DiscoveredMod, DiscoveryError> {
+    let manifest = ModManifest::read_from_dir(mod_dir).map_err(DiscoveryError::Manifest)?;
+    let entry = manifest.entry_path(mod_dir);
+    Ok(DiscoveredMod::Project {
+        id: manifest.id,
+        entry,
+        root: mod_dir.to_path_buf(),
+    })
+}
+
+fn zip_package_stem(zip_path: &Path) -> String {
+    sanitize_file_name(
+        zip_path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("mod_zip"),
+    )
+}
+
+fn mod_scan_root(root: &Path) -> PathBuf {
+    if root.join("mods").is_dir() {
+        root.join("mods")
+    } else {
+        root.to_path_buf()
+    }
+}
+
+fn collect_zip_paths(root: &Path) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    collect_zip_paths_into(root, &mut paths);
+    paths.sort_by_key(|path| path.to_string_lossy().to_ascii_lowercase());
+    paths
+}
+
+fn collect_zip_paths_into(root: &Path, paths: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            collect_zip_paths_into(&path, paths);
+        } else if file_type.is_file()
+            && path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+        {
+            paths.push(path);
+        }
+    }
+}
+
+fn unpack_zip(zip_path: &Path, output_root: &Path) -> Result<(), DiscoveryError> {
+    let file = File::open(zip_path).map_err(DiscoveryError::Io)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(DiscoveryError::Zip)?;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).map_err(DiscoveryError::Zip)?;
+        let Some(relative) = safe_zip_entry_path(entry.name()) else {
+            return Err(DiscoveryError::UnsafeZipEntry(entry.name().to_string()));
+        };
+        let out_path = output_root.join(relative);
+        if entry.is_dir() {
+            fs::create_dir_all(&out_path).map_err(DiscoveryError::Io)?;
+        } else {
+            if let Some(parent) = out_path.parent() {
+                fs::create_dir_all(parent).map_err(DiscoveryError::Io)?;
+            }
+            let mut output = File::create(&out_path).map_err(DiscoveryError::Io)?;
+            std::io::copy(&mut entry, &mut output).map_err(DiscoveryError::Io)?;
+        }
+    }
+    Ok(())
+}
+
+fn repack_directory(root: &Path, output_zip: &Path) -> Result<(), DiscoveryError> {
+    if let Some(parent) = output_zip.parent() {
+        fs::create_dir_all(parent).map_err(DiscoveryError::Io)?;
+    }
+    let file = File::create(output_zip).map_err(DiscoveryError::Io)?;
+    let mut writer = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default();
+    for path in collect_files(root) {
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|_| DiscoveryError::UnsafeZipEntry(path.display().to_string()))?;
+        let name = relative_path_to_zip_name(relative)
+            .ok_or_else(|| DiscoveryError::UnsafeZipEntry(path.display().to_string()))?;
+        writer
+            .start_file(name, options)
+            .map_err(DiscoveryError::Zip)?;
+        let mut input = File::open(&path).map_err(DiscoveryError::Io)?;
+        let mut bytes = Vec::new();
+        input.read_to_end(&mut bytes).map_err(DiscoveryError::Io)?;
+        writer.write_all(&bytes).map_err(DiscoveryError::Io)?;
+    }
+    writer.finish().map_err(DiscoveryError::Zip)?;
+    Ok(())
+}
+
+fn collect_files(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    collect_files_into(root, &mut files);
+    files.sort_by_key(|path| path.to_string_lossy().to_ascii_lowercase());
+    files
+}
+
+fn collect_files_into(root: &Path, files: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            collect_files_into(&path, files);
+        } else if file_type.is_file() {
+            files.push(path);
+        }
+    }
+}
+
+fn safe_zip_entry_path(name: &str) -> Option<PathBuf> {
+    let normalized = name.replace('\\', "/");
+    let path = Path::new(&normalized);
+    if path.is_absolute() {
+        return None;
+    }
+    let mut output = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Normal(value) => output.push(value),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    Some(output)
+}
+
+fn relative_path_to_zip_name(path: &Path) -> Option<String> {
+    Some(
+        path.components()
+            .map(|component| match component {
+                Component::Normal(value) => value.to_str(),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?
+            .join("/"),
+    )
+}
+
+fn sanitize_file_name(value: &str) -> String {
+    let mut output = String::with_capacity(value.len());
+    for character in value.chars() {
+        if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') {
+            output.push(character);
+        } else {
+            output.push('_');
+        }
+    }
+    if output.is_empty() {
+        "mod".to_string()
+    } else {
+        output
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn discovery_loads_directory_projects_and_legacy_scripts() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        let project = mods.join("project_mod");
+        let legacy_dir = mods.join("legacy_skin").join("CharacterEditor");
+        fs::create_dir_all(&project).expect("project dir");
+        fs::create_dir_all(&legacy_dir).expect("legacy dir");
+        fs::write(
+            project.join("mod.toml"),
+            "id = \"project_mod\"\nentry = \"main.ts\"\n",
+        )
+        .expect("manifest");
+        fs::write(
+            project.join("main.ts"),
+            "export function ok() { return true; }\n",
+        )
+        .expect("ts");
+        fs::write(
+            legacy_dir.join("MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t"),
+            [1, 2, 3],
+        )
+        .expect("legacy payload");
+
+        let output = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .discover()
+            .expect("discover");
+
+        assert_eq!(
+            output
+                .mods
+                .iter()
+                .map(DiscoveredMod::id)
+                .collect::<Vec<_>>(),
+            vec!["legacy_legacy_skin", "project_mod"]
+        );
+        assert!(output.payload_roots.contains(&mods));
+    }
+
+    #[test]
+    fn discovery_unpacks_zip_and_generates_repacked_copy_with_ts() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(&mods).expect("mods dir");
+        let zip_path = mods.join("legacy.zip");
+        write_zip(
+            &zip_path,
+            &[(
+                "CharacterEditor/MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+                b"abc".as_slice(),
+            )],
+        );
+
+        let output = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .discover()
+            .expect("discover");
+        let generated_zip = temp
+            .path()
+            .join("cache")
+            .join("discovery")
+            .join("legacy.ltsdk.zip");
+
+        assert_eq!(output.mods.len(), 1);
+        assert!(
+            output
+                .payload_roots
+                .iter()
+                .any(|root| root.ends_with("legacy"))
+        );
+        assert!(generated_zip.is_file());
+    }
+
+    fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
+        let file = File::create(path).expect("zip file");
+        let mut writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, bytes) in entries {
+            writer.start_file(*name, options).expect("start file");
+            writer.write_all(bytes).expect("write bytes");
+        }
+        writer.finish().expect("finish zip");
+    }
+}

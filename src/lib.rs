@@ -7,6 +7,7 @@
 pub mod contracts;
 pub mod data;
 pub mod diagnostics;
+pub mod discovery;
 pub mod ffi;
 pub mod game;
 pub mod legacy;
