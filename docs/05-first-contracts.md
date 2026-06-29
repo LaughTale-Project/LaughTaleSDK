@@ -238,13 +238,13 @@ event host -> callback typed -> domain.onEvent(...) TS
 
 Implémenté dans la crate ltsdk:
 
-- log.info`r
-- character.find`r
-- character.list`r
-- moveset.replace`r
-- player.current`r
-- player.characterChanged -> SDK TS player.onCharacterChanged(...)`r
-- game.tick -> SDK TS game.onTick(...)`r
+- `log.info`
+- `character.find`
+- `character.list`
+- `moveset.replace`
+- `player.current`
+- `player.characterChanged` -> SDK TS `player.onCharacterChanged(...)`
+- `game.tick` -> SDK TS `game.onTick(...)`
 
 Validation actuelle: cargo test --manifest-path C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK-2.0\Cargo.toml.
 

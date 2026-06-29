@@ -9,13 +9,13 @@ Ce dossier a commencé comme une phase de planning. Il contient maintenant une p
 LTSDK-2.0 doit fournir une API de scripting OPPW4 propre pour des mods TypeScript:
 
 ```ts
-const zoro = character.find({ id: "zoro" });
+const whitebeard = character.find({ id: "whitebeard" });
 
 player.onCharacterChanged(event => {
   log.info(`current=${event.currentCharacterId}`);
 });
 
-moveset.replace({ characterId: "zoro", payload: "zoro.bin" });
+moveset.replace({ characterId: whitebeard.id, payload: "whitebeard_moveset.bin" });
 ```
 
 Le moteur TypeScript, le registre de contrats, les callbacks et la génération du SDK TypeScript viennent de `ts-vm-embed`. LTSDK-2.0 ne réécrit pas de VM.
@@ -47,9 +47,11 @@ LTSDK-2.0 fournit au-dessus:
 
 ## Statut
 
-Phase actuelle: **première implémentation contract-first**.
+Phase actuelle: **première implémentation contract-first validée en jeu**.
 
-Le projet compile et teste une première verticale: contrats Rust -> registry `ts-vm-embed` -> SDK TypeScript généré -> callbacks via `ctx.on(...)`. Les anciens dossiers `oppw4-sdk` et `LTSDK` restent des sources d'information, pas des bases à modifier.
+Le projet compile et teste une première verticale: contrats Rust -> registry `ts-vm-embed` -> SDK TypeScript généré -> callbacks via `ctx.on(...)`. Il a aussi validé une verticale in-game: mod TypeScript -> `moveset.replace` -> provider LINKDATA -> remplacement visible dans OPPW4.
+
+Les anciens dossiers `oppw4-sdk` et `LTSDK` restent des sources d'information, pas des bases à modifier.
 
 ## Boot actuel
 
@@ -65,7 +67,7 @@ Ce boot est testé hors jeu avec un dossier de mod réel: `mod.toml` + `main.ts`
 plugin_root/mods/<mod_id>/mod.toml -> main.ts -> TsVm -> character.find/moveset.replace -> ctx.on("player.characterChanged")
 ```
 
-Ce qui n'est pas encore branché: chargement automatique par le modloader OPPW4, vrai `game.onTick`, vrais hooks mémoire et vrai patch LINKDATA en jeu.
+Ce qui n'est pas encore branché: vrai `game.onTick`, vrais hooks mémoire génériques et données runtime complètes. Le patch LINKDATA via `moveset.replace` est maintenant validé en jeu sur l'exemple Whitebeard.
 ## Package et smoke test
 
 Construire la DLL:
@@ -90,18 +92,21 @@ Le package contient:
 
 ```text
 dist/
-  sdk.dll
-  sdk.pdb
+  plugins/
+    sdk/
+      sdk.dll
+      plugin.toml
   generated/
     tsvm.d.ts
     tsvm.sdk.ts
   mods/
-    zoro_moveset/
+    whitebeard_moveset/
       mod.toml
       main.ts
+      whitebeard_moveset.bin
 ```
 
-Le smoke loader charge `dist/sdk.dll`, résout `ltsdk_core_initialize`, passe `dist` comme `plugin_root`, puis vérifie que le mod TypeScript démarre.
+Le smoke loader charge `dist/plugins/sdk/sdk.dll`, résout `oppw4_sdk_core_initialize`, passe le root jeu/package comme contexte, puis vérifie que le mod TypeScript démarre.
 ## Utilisation développeur
 
 Générer le SDK TypeScript depuis les contrats actuels:
@@ -125,6 +130,7 @@ La génération passe par `ts-vm-embed`; LTSDK-2.0 ne possède pas son propre g�
 - `docs/04-ts-vm-embed-integration.md`: comment brancher `ts-vm-embed`.
 - `docs/05-first-contracts.md`: premiers contrats, avec statut de la première passe.
 - `docs/06-non-goals.md`: ce qu'on ne fait pas dans la première passe.
+- `docs/07-current-status.md`: état actuel après validation in-game et prochains focus.
 
 
 
