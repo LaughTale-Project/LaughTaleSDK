@@ -29,10 +29,11 @@ pub use scan::{
     ArchiveScan, ArchiveScanCounts, VirtualizedFile, scan_archive_names_with_catalog,
     scan_virtualized_names, scan_virtualized_names_with_catalog,
 };
-pub use source::{ReadSeek, ReplacementSource};
+pub use source::{ModAsset, ReadSeek, ReplacementSource};
 pub use virtual_file::{VirtualFile, open_virtual_replacement};
 pub use virtual_manager::{
-    VirtualManager, VirtualReplacement, build_virtualization_table_from_source,
+    VirtualManager, VirtualReplacement, assign_virtual_bin_offsets, attach_mod_file_sizes,
+    build_virtualization_table_from_assets, build_virtualization_table_from_source,
 };
 
 const ARCHIVES: [&str; 8] = [
@@ -393,22 +394,43 @@ impl RdbBackend {
         let Some(tracked) = tracker::tracked_read_from_path(path) else {
             return 0;
         };
-        if tracked.kind != tracker::TrackedFileKind::Index {
-            return 0;
-        }
         let buffer = unsafe { std::slice::from_raw_parts_mut(buffer, len) };
-        let patched = self.manager.patch_archive_index_external_flags(
-            &tracked.archive_name,
-            read_offset,
-            buffer,
-        );
-        if patched > 0 {
+        match tracked.kind {
+            tracker::TrackedFileKind::Index => {
+                let patched = self.manager.patch_archive_index_external_flags(
+                    &tracked.archive_name,
+                    read_offset,
+                    buffer,
+                );
+                if patched > 0 {
+                    diagnostics::write_log(format!(
+                        "{} patch archive={} read=0x{read_offset:x}+0x{len:x} fields={patched}",
+                        tracked.kind.label(),
+                        tracked.archive_name
+                    ));
+                }
+                patched as i32
+            }
+            tracker::TrackedFileKind::Data => {
+                self.log_data_read_hits(&tracked.archive_name, read_offset, len);
+                0
+            }
+        }
+    }
+
+    fn log_data_read_hits(&self, archive_name: &str, read_offset: u64, read_len: usize) {
+        for replacement in self
+            .manager
+            .data_read_hits(archive_name, read_offset, read_len)
+        {
             diagnostics::write_log(format!(
-                "rdb index patch archive={} read=0x{read_offset:x}+0x{len:x} fields={patched}",
-                tracked.archive_name
+                "rdb bin hit archive={archive_name} read=0x{read_offset:x}+0x{read_len:x} file={} hash=0x{:08x} bin_offset=0x{:x} mod_size=0x{:x}",
+                replacement.file_name,
+                replacement.hash,
+                replacement.original_bin_offset.unwrap_or_default(),
+                replacement.mod_size.unwrap_or_default()
             ));
         }
-        patched as i32
     }
 }
 

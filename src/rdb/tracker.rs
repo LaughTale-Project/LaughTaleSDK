@@ -10,6 +10,15 @@ pub struct TrackedRead {
     pub kind: TrackedFileKind,
 }
 
+impl TrackedFileKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            TrackedFileKind::Index => "RDB",
+            TrackedFileKind::Data => "RDB BIN",
+        }
+    }
+}
+
 pub fn tracked_read_from_path(path: &str) -> Option<TrackedRead> {
     let file_name = path.rsplit(['\\', '/']).find(|part| !part.is_empty())?;
     let (archive_name, kind) = tracked_archive_name(file_name)?;

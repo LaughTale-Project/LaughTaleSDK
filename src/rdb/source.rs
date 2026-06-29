@@ -13,6 +13,12 @@ pub struct ReplacementSource {
     path: PathBuf,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModAsset {
+    pub file_name: String,
+    pub source: ReplacementSource,
+}
+
 impl ReplacementSource {
     pub fn file(path: PathBuf) -> Self {
         Self { path }

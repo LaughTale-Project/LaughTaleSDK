@@ -1,6 +1,6 @@
 # 07 - Etat actuel
 
-Ce document note le point de verite actuel de LTSDK-2.0 apres la premiere validation en jeu.
+Ce document note le point de verite actuel de LTSDK-2.0 apres la premiere validation en jeu et la premiere verticale RDB/costume.
 
 ## Ce qui marche maintenant
 
@@ -16,7 +16,7 @@ Validation observee:
 - LTSDK-2.0 initialise `ts-vm-embed` sans bloquer le boot.
 - Les mods sont lus depuis `mods/<mod_id>/mod.toml`.
 - Le script TypeScript `whitebeard_moveset` est execute.
-- `character.find({ id: "whitebeard" })` resout vers `newgate`.
+- `character.find("whitebeard")` et `character.find({ id: "whitebeard" })` resolvent vers `newgate`.
 - `moveset.replace(...)` enregistre un remplacement pour `LINKDATA_A.BIN`, entree `80`.
 - Le provider virtuel LINKDATA sert le fichier reconstruit quand le jeu ouvre l'archive.
 - Le remplacement de moveset Whitebeard est visible en jeu.
@@ -64,19 +64,30 @@ Pour le loader actuel, on garde volontairement `plugins/sdk/sdk.dll`. Pas de lay
 
 ## Contrats actuels
 
-Contrats deja presents dans la premiere passe:
+Contrats presents aujourd'hui:
 
 - `log.info`
 - `character.find`
 - `character.list`
 - `moveset.replace`
+- `rdb.replace`
+- `costume.replace`
 - `player.current`
 - `player.onCharacterChanged`
 - `game.onTick`
 
-Le contrat le plus prouve en jeu aujourd'hui est `moveset.replace`.
+Le contrat le plus prouve en jeu aujourd'hui reste `moveset.replace`, parce qu'il a ete observe visuellement dans OPPW4.
 
-Les autres contrats existent comme surface SDK/testable, mais doivent encore etre relies a de vraies donnees runtime du jeu quand on en aura besoin.
+La verticale RDB/costume est maintenant branchee et testee hors jeu:
+
+- `rdb.replace` valide les targets avec `name_hash_catalog.txt`;
+- le provider `ltsdk2.rdb` est enregistre par le boot FFI;
+- le provider patch les index `.rdb` comme l'ancien patcher (`block + 0x18` size, `block + 0x2c` external flag);
+- le provider ouvre et sert les payloads remplaces via `open_path/read/seek/size`;
+- `costume.replace` resolve les costumes depuis `oppw4-data/costumes.generated.json`;
+- les mods legacy sans `mod.toml` sont convertis en script TS qui appelle `rdb.replace`.
+
+Ce qu'il manque pour dire que la partie costume est prouvee en jeu: un vrai mod costume/legacy `.g1t` a lancer dans OPPW4. On n'a pas fabrique de faux payload pour eviter un test dangereux.
 
 ## Phase current-status implementee
 
@@ -111,7 +122,11 @@ Les cinq priorites de cette note ont maintenant une premiere implementation prop
 
 ## Prochains focus
 
-Apres cette phase, le prochain travail naturel est d'ajouter des contrats domaine qui existaient deja dans l'ancien LTSDK, en gardant le meme modele:
+Focus immediat:
+
+1. Tester `rdb.replace` / `costume.replace` en jeu avec un vrai mod costume.
+2. Ameliorer l'ergonomie modder autour de `costume.replace` sans deplacer la verite hors de `ts-vm-embed`.
+3. Ajouter les prochains contrats domaine qui existaient deja dans l'ancien LTSDK, en gardant le meme modele:
 
 ```text
 un contrat OPPW4 -> une donnee/source runtime claire -> un exemple TS -> un test
@@ -134,6 +149,6 @@ Pas maintenant:
 
 On peut maintenant presenter LTSDK-2.0 comme utilisable en alpha si la promesse est formulee clairement:
 
-> LTSDK-2.0 permet deja d'ecrire un mod TypeScript OPPW4 charge en jeu et de passer par des contrats haut niveau pour modifier un moveset.
+> LTSDK-2.0 permet deja d'ecrire un mod TypeScript OPPW4 charge en jeu et de passer par des contrats haut niveau pour modifier un moveset. Il expose aussi une verticale RDB/costume testee hors jeu, prete a valider avec un vrai mod costume.
 
-Ce n'est pas encore un SDK complet. C'est une base propre, testee en jeu, avec une architecture qui peut grandir contrat par contrat.
+Ce n'est pas encore un SDK complet. C'est une base propre, testee en jeu pour LINKDATA et testee hors jeu pour RDB, avec une architecture qui peut grandir contrat par contrat.

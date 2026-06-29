@@ -76,6 +76,53 @@ if (whitebeard?.moveset) {
 
 `payload` doit rester relatif a `mods/`. Les chemins absolus et les chemins avec `..` sont rejetes.
 
+## Remplacer un fichier RDB exact
+
+Pour un remplacement direct, utiliser `rdb.replace`:
+
+```ts
+rdb.replace({
+  target: "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+  payload: "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+});
+```
+
+`target` doit etre un nom de fichier connu du catalogue RDB. `payload` reste relatif au dossier du mod.
+
+## Remplacer un costume
+
+Pour un usage plus domaine, utiliser `costume.replace`:
+
+```ts
+const result = costume.replace({
+  characterId: "whitebeard",
+  slot: "default",
+  textures: [
+    {
+      part: "hair",
+      usage: "albedo",
+      payload: "newgate_hair.g1t",
+    },
+  ],
+});
+
+log.info({ message: `costume accepted=${result.accepted}` });
+```
+
+Quand le mapping costume n'est pas assez precis, garder l'echappatoire exacte:
+
+```ts
+costume.replace({
+  characterId: "big_mom",
+  slot: "default",
+  files: {
+    "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t": "hair.g1t",
+  },
+});
+```
+
+Les anciens mods loose sans `mod.toml` peuvent aussi etre charges: LTSDK genere un script interne qui appelle `rdb.replace` pour les fichiers connus.
+
 ## Lire le joueur courant
 
 ```ts
