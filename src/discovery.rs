@@ -130,7 +130,7 @@ impl ModDiscovery {
         fs::create_dir_all(&generated_dir).map_err(DiscoveryError::Io)?;
         let generated_ts = generated_dir.join(format!("{}.ts", sanitize_file_name(script_id)));
         fs::write(&generated_ts, source).map_err(DiscoveryError::Io)?;
-        repack_directory(&package_root, zip_path)?;
+        repack_directory_in_place(&package_root, zip_path)?;
         Ok(zip_path.to_path_buf())
     }
 
@@ -249,7 +249,7 @@ fn unpack_zip(zip_path: &Path, output_root: &Path) -> Result<(), DiscoveryError>
     Ok(())
 }
 
-fn repack_directory(root: &Path, output_zip: &Path) -> Result<(), DiscoveryError> {
+fn write_zip_from_directory(root: &Path, output_zip: &Path) -> Result<(), DiscoveryError> {
     if let Some(parent) = output_zip.parent() {
         fs::create_dir_all(parent).map_err(DiscoveryError::Io)?;
     }
@@ -272,6 +272,39 @@ fn repack_directory(root: &Path, output_zip: &Path) -> Result<(), DiscoveryError
     }
     writer.finish().map_err(DiscoveryError::Zip)?;
     Ok(())
+}
+
+fn repack_directory_in_place(root: &Path, output_zip: &Path) -> Result<(), DiscoveryError> {
+    let temp_zip = temporary_repack_path(output_zip);
+    if temp_zip.exists() {
+        fs::remove_file(&temp_zip).map_err(DiscoveryError::Io)?;
+    }
+    if let Err(error) = write_zip_from_directory(root, &temp_zip) {
+        let _ = fs::remove_file(&temp_zip);
+        return Err(error);
+    }
+    match fs::rename(&temp_zip, output_zip) {
+        Ok(()) => Ok(()),
+        Err(_) if output_zip.exists() => {
+            fs::remove_file(output_zip).map_err(DiscoveryError::Io)?;
+            fs::rename(&temp_zip, output_zip).map_err(|rename_error| {
+                let _ = fs::remove_file(&temp_zip);
+                DiscoveryError::Io(rename_error)
+            })
+        }
+        Err(error) => {
+            let _ = fs::remove_file(&temp_zip);
+            Err(DiscoveryError::Io(error))
+        }
+    }
+}
+
+fn temporary_repack_path(output_zip: &Path) -> PathBuf {
+    let file_name = output_zip
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("mod.zip");
+    output_zip.with_file_name(format!("{file_name}.ltsdk-tmp"))
 }
 
 fn collect_files(root: &Path) -> Vec<PathBuf> {
