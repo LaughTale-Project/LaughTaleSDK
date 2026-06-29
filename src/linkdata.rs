@@ -107,12 +107,17 @@ pub fn replace_entry(
     file: LinkDataFile,
     entry: u32,
     payload: Vec<u8>,
-) -> Result<(), String> {
+) -> Result<LinkDataReplaceReport, String> {
     let backend = BACKEND.get_or_init(|| Mutex::new(LinkDataBackend::default()));
     let mut guard = backend
         .lock()
         .map_err(|_| "linkdata backend lock poisoned".to_string())?;
     guard.replace_entry(plugin_id, file, LinkDataEntryId::new(entry), payload)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinkDataReplaceReport {
+    pub patch_count: usize,
 }
 
 #[derive(Default)]
@@ -128,16 +133,17 @@ impl LinkDataBackend {
         file: LinkDataFile,
         entry: LinkDataEntryId,
         payload: Vec<u8>,
-    ) -> Result<(), String> {
+    ) -> Result<LinkDataReplaceReport, String> {
         let state = self.state_for_file_mut(file);
         state.replace_entry(plugin_id, entry, payload)?;
+        let patch_count = state.patch_count();
         diagnostics::write_log(format!(
             "linkdata replace registered file={} entry={} patches={}",
             file.file_name(),
             entry.get(),
-            state.patch_count()
+            patch_count
         ));
-        Ok(())
+        Ok(LinkDataReplaceReport { patch_count })
     }
 
     unsafe fn open_path(&mut self, path: &str, out_handle: *mut u64) -> i32 {

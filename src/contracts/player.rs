@@ -1,4 +1,5 @@
-use crate::data::{CharacterInfo, find_character};
+use crate::data::{CharacterInfo, find_character_by_runtime_id};
+use crate::game;
 use serde::{Deserialize, Serialize};
 use ts_embed_vm::{
     HostCallback, HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError,
@@ -8,6 +9,8 @@ use ts_embed_vm::{
 #[serde(rename_all = "camelCase")]
 pub struct PlayerCharacterSnapshot {
     pub slot: u8,
+    pub runtime_id: Option<u32>,
+    pub sequence: u64,
     pub character: Option<CharacterInfo>,
 }
 
@@ -40,10 +43,23 @@ impl HostFunction for PlayerCurrent {
     type Output = PlayerCurrentOutput;
 
     fn call(_input: Self::Input) -> Result<Self::Output, VmError> {
+        let Some(active) = game::active_character() else {
+            return Ok(PlayerCurrentOutput {
+                current: PlayerCharacterSnapshot {
+                    slot: 0,
+                    runtime_id: None,
+                    sequence: 0,
+                    character: None,
+                },
+            });
+        };
+        let runtime_id = u32::from(active.runtime_id);
         Ok(PlayerCurrentOutput {
             current: PlayerCharacterSnapshot {
-                slot: 0,
-                character: find_character("zoro"),
+                slot: active.local_player.try_into().unwrap_or(u8::MAX),
+                runtime_id: Some(runtime_id),
+                sequence: active.sequence,
+                character: find_character_by_runtime_id(runtime_id),
             },
         })
     }

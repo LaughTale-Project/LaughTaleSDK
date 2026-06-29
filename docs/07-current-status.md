@@ -78,41 +78,46 @@ Le contrat le plus prouve en jeu aujourd'hui est `moveset.replace`.
 
 Les autres contrats existent comme surface SDK/testable, mais doivent encore etre relies a de vraies donnees runtime du jeu quand on en aura besoin.
 
-## Ce qu'il reste a faire
+## Phase current-status implementee
 
-Priorite immediate:
+Les cinq priorites de cette note ont maintenant une premiere implementation propre:
 
-1. Stabiliser `moveset.replace`
-   - meilleurs messages d'erreur;
-   - verification claire des payloads;
-   - support de plusieurs remplacements propres;
-   - logs faciles a lire pour les modders.
+1. `moveset.replace`
+   - rejette les payloads vides;
+   - rejette les chemins absolus et les chemins avec `..`;
+   - accepte plusieurs remplacements sur des entries differentes;
+   - retourne `payloadSize` et `patchCount`;
+   - logge `moveset.replace accepted ... bytes=... patches=...`.
 
-2. Etendre les donnees personnages
-   - importer une vraie table de personnages depuis les donnees existantes;
-   - aliases propres;
-   - entries LINKDATA fiables;
-   - `character.list` utile pour explorer.
+2. Donnees personnages
+   - importe un snapshot local de `resources/character_bank/generated/characters.generated.json`;
+   - expose les aliases, ids, runtime ids, model ids et entries moveset connues;
+   - ajoute `character.list({ playableOnly, withMovesetsOnly, query })`.
 
-3. Brancher les contrats player/game sur du vrai runtime
-   - `player.current` depuis l'etat jeu;
-   - `player.onCharacterChanged` sur un vrai changement detecte;
-   - `game.onTick` depuis une boucle jeu fiable.
+3. Player/game runtime
+   - `player.current` lit le callback loader `active_character`;
+   - `player.onCharacterChanged` est emis quand le runtime id/sequence change;
+   - `game.onTick` est emis par une boucle runtime legere.
 
-4. Documenter l'usage modder minimal
-   - comment creer un dossier `mods/<id>`;
-   - comment ecrire `mod.toml`;
-   - comment appeler `character.find`;
-   - comment appeler `moveset.replace`;
-   - comment lire les logs.
+4. Usage modder minimal
+   - documente dans `docs/08-modder-quickstart.md`;
+   - couvre `mods/<id>`, `mod.toml`, `character.find`, `character.list`, `moveset.replace`, callbacks et logs.
 
-5. Garder l'integration loader simple
-   - `plugins/sdk/sdk.dll`;
-   - `mods/`;
-   - logs previsibles;
-   - pas de plugin ABI externe tant que les contrats OPPW4 ne le demandent pas.
+5. Integration loader simple
+   - garde `plugins/sdk/sdk.dll`;
+   - garde `mods/`;
+   - garde `plugins/sdk/ltsdk2.log`;
+   - n'ajoute pas d'ABI plugin externe.
 
-## Non-priorites
+## Prochains focus
+
+Apres cette phase, le prochain travail naturel est d'ajouter des contrats domaine qui existaient deja dans l'ancien LTSDK, en gardant le meme modele:
+
+```text
+un contrat OPPW4 -> une donnee/source runtime claire -> un exemple TS -> un test
+```
+
+## Non-priorites maintenues
 
 Pas maintenant:
 
@@ -132,4 +137,3 @@ On peut maintenant presenter LTSDK-2.0 comme utilisable en alpha si la promesse 
 > LTSDK-2.0 permet deja d'ecrire un mod TypeScript OPPW4 charge en jeu et de passer par des contrats haut niveau pour modifier un moveset.
 
 Ce n'est pas encore un SDK complet. C'est une base propre, testee en jeu, avec une architecture qui peut grandir contrat par contrat.
-

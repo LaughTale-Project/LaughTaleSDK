@@ -6,8 +6,9 @@ use crate::linkdata::HostRegisterFileProviderFn;
 use crate::{LtsdkRuntime, LtsdkRuntimeOptions};
 use std::ffi::{CStr, c_char, c_void};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub const LTSDK_LOADER_SDK_ABI_VERSION: u32 = 1;
 pub const LTSDK_OK: i32 = 0;
@@ -104,6 +105,7 @@ impl Default for LoaderSdkInit {
 }
 
 static RUNTIME: OnceLock<Mutex<Option<LtsdkRuntime>>> = OnceLock::new();
+static EVENT_PUMP_RUNNING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 struct LoaderLogSink {
@@ -173,6 +175,9 @@ fn set_game_context(init: &LoaderSdkInit, mod_root: Option<PathBuf>) {
         game_root,
         mods_root: mod_root,
         plugin_root,
+        host_context: init.host_context as usize,
+        game_status: init.game_status,
+        active_character: init.active_character,
     });
 }
 
@@ -326,7 +331,82 @@ fn initialize_runtime(cache_dir: PathBuf, mod_root: Option<&std::path::Path>) ->
         "initialize_runtime stored runtime elapsed_ms={}",
         started.elapsed().as_millis()
     ));
+    spawn_event_pump();
     Ok(())
+}
+
+fn spawn_event_pump() {
+    if EVENT_PUMP_RUNNING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
+    }
+    if let Err(error) = std::thread::Builder::new()
+        .name("ltsdk2-events".to_string())
+        .spawn(event_pump)
+    {
+        EVENT_PUMP_RUNNING.store(false, Ordering::SeqCst);
+        diagnostics::write_log(format!("event pump spawn failed: {error}"));
+    }
+}
+
+fn event_pump() {
+    use crate::contracts::{GameTickPayload, PlayerCharacterChangedPayload};
+
+    let mut frame = 0u64;
+    let mut previous_character_id: Option<String> = None;
+    let mut previous_sequence = 0u64;
+    let mut last_tick = Instant::now();
+
+    loop {
+        std::thread::sleep(Duration::from_millis(16));
+        let delta = last_tick.elapsed();
+        last_tick = Instant::now();
+        frame = frame.saturating_add(1);
+
+        let runtime_cell = RUNTIME.get_or_init(|| Mutex::new(None));
+        let Ok(guard) = runtime_cell.lock() else {
+            diagnostics::write_log("event pump stopped: runtime lock poisoned");
+            EVENT_PUMP_RUNNING.store(false, Ordering::SeqCst);
+            return;
+        };
+        let Some(runtime) = guard.as_ref() else {
+            diagnostics::write_log("event pump stopped: runtime missing");
+            EVENT_PUMP_RUNNING.store(false, Ordering::SeqCst);
+            return;
+        };
+
+        if let Err(error) = runtime.emit_game_tick(&GameTickPayload {
+            frame,
+            delta_seconds: delta.as_secs_f32(),
+        }) {
+            diagnostics::write_log(format!("game.tick emit failed: {error}"));
+        }
+
+        if let Some(active) = game::active_character() {
+            let runtime_id = u32::from(active.runtime_id);
+            let current_character_id =
+                crate::data::find_character_by_runtime_id(runtime_id).map(|character| character.id);
+            if active.sequence != previous_sequence || current_character_id != previous_character_id
+            {
+                if let Some(current_character_id) = current_character_id.clone() {
+                    let payload = PlayerCharacterChangedPayload {
+                        previous_character_id: previous_character_id.clone(),
+                        current_character_id,
+                        slot: active.local_player.try_into().unwrap_or(u8::MAX),
+                    };
+                    if let Err(error) = runtime.emit_player_character_changed(&payload) {
+                        diagnostics::write_log(format!(
+                            "player.characterChanged emit failed: {error}"
+                        ));
+                    }
+                }
+                previous_sequence = active.sequence;
+                previous_character_id = current_character_id;
+            }
+        }
+    }
 }
 
 fn init_file_log(init: &LoaderSdkInit) {

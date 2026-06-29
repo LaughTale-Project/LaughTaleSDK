@@ -1,5 +1,5 @@
 use libloading::{Library, Symbol};
-use ltsdk::ffi::{LTSDK_LOADER_SDK_ABI_VERSION, LoaderSdkInit};
+use ltsdk::ffi::{LTSDK_LOADER_SDK_ABI_VERSION, LoaderSdkInit, Oppw4ActiveCharacter};
 use std::env;
 use std::error::Error;
 use std::ffi::{CString, c_char, c_void};
@@ -38,6 +38,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         plugin_root_utf8: plugin_root.as_ptr(),
         log: Some(loader_log),
         register_file_provider: Some(register_file_provider),
+        active_character: Some(active_character),
         ..LoaderSdkInit::default()
     };
 
@@ -93,4 +94,22 @@ unsafe extern "system" fn loader_log(_context: *mut c_void, message_utf8: *const
     }
     let message = unsafe { std::ffi::CStr::from_ptr(message_utf8) }.to_string_lossy();
     println!("[loader] {message}");
+}
+
+unsafe extern "system" fn active_character(
+    _context: *mut c_void,
+    out: *mut Oppw4ActiveCharacter,
+) -> i32 {
+    if out.is_null() {
+        return -1;
+    }
+    unsafe {
+        *out = Oppw4ActiveCharacter {
+            runtime_id: 12,
+            local_player: 0,
+            sequence: 1,
+            ..Oppw4ActiveCharacter::default()
+        };
+    }
+    0
 }

@@ -1,6 +1,8 @@
 //! Tiny runtime wrapper that wires LTSDK contracts into `ts-vm-embed`.
 
-use crate::contracts::register_ltsdk_contracts;
+use crate::contracts::{
+    GameTick, PlayerCharacterChanged, PlayerCharacterChangedPayload, register_ltsdk_contracts,
+};
 use crate::manifest::{ModLoadError, ModManifest, discover_mod_dirs};
 use std::path::{Path, PathBuf};
 use ts_embed_vm::{ScriptSnapshot, TsVm, VmError, VmOptions};
@@ -64,6 +66,22 @@ impl LtsdkRuntime {
     pub fn write_sdk_files(&self, output_dir: impl AsRef<Path>) -> Result<(), VmError> {
         self.vm.registry().write_sdk_files(output_dir)?;
         Ok(())
+    }
+
+    pub fn emit_player_character_changed(
+        &self,
+        payload: &PlayerCharacterChangedPayload,
+    ) -> Result<(), VmError> {
+        self.vm
+            .emit_callback::<PlayerCharacterChanged>(payload)
+            .map(|_| ())
+    }
+
+    pub fn emit_game_tick(
+        &self,
+        payload: &crate::contracts::GameTickPayload,
+    ) -> Result<(), VmError> {
+        self.vm.emit_callback::<GameTick>(payload).map(|_| ())
     }
 
     pub fn shutdown(self) -> Result<(), VmError> {

@@ -16,14 +16,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let source_dll = exe_dir.join("ltsdk.dll");
     let source_pdb = exe_dir.join("ltsdk.pdb");
 
-    fs::create_dir_all(&dist_dir)?;
-    copy_file(&source_dll, &dist_dir.join("sdk.dll"))?;
+    prepare_dist_dir(&dist_dir)?;
     copy_file(
         &source_dll,
         &dist_dir.join("plugins").join("sdk").join("sdk.dll"),
     )?;
     if source_pdb.is_file() {
-        copy_file(&source_pdb, &dist_dir.join("sdk.pdb"))?;
         copy_file(
             &source_pdb,
             &dist_dir.join("plugins").join("sdk").join("sdk.pdb"),
@@ -48,6 +46,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn prepare_dist_dir(dist_dir: &Path) -> Result<(), Box<dyn Error>> {
+    fs::create_dir_all(dist_dir)?;
+    remove_dir_if_exists(&dist_dir.join("plugins").join("sdk"))?;
+    remove_dir_if_exists(&dist_dir.join("generated"))?;
+    remove_dir_if_exists(&dist_dir.join("mods"))?;
+    remove_file_if_exists(&dist_dir.join("sdk.dll"))?;
+    remove_file_if_exists(&dist_dir.join("sdk.pdb"))?;
+    Ok(())
+}
+
 fn write_sdk_plugin_manifest(destination: &Path) -> Result<(), Box<dyn Error>> {
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent)?;
@@ -56,6 +64,20 @@ fn write_sdk_plugin_manifest(destination: &Path) -> Result<(), Box<dyn Error>> {
         destination,
         "[plugin]\nid = \"sdk.core\"\nversion = \"0.1.0\"\nentry = \"sdk.dll\"\n\n[capabilities]\nprovides = [\"sdk.core\"]\n",
     )?;
+    Ok(())
+}
+
+fn remove_dir_if_exists(path: &Path) -> Result<(), Box<dyn Error>> {
+    if path.exists() {
+        fs::remove_dir_all(path)?;
+    }
+    Ok(())
+}
+
+fn remove_file_if_exists(path: &Path) -> Result<(), Box<dyn Error>> {
+    if path.exists() {
+        fs::remove_file(path)?;
+    }
     Ok(())
 }
 

@@ -4,12 +4,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 
 use crate::diagnostics;
+use crate::ffi::{HostActiveCharacterFn, HostGameStatusFn, Oppw4ActiveCharacter};
 
 #[derive(Clone, Debug, Default)]
 pub struct GameContext {
     pub game_root: Option<PathBuf>,
     pub mods_root: Option<PathBuf>,
     pub plugin_root: Option<PathBuf>,
+    pub host_context: usize,
+    pub game_status: Option<HostGameStatusFn>,
+    pub active_character: Option<HostActiveCharacterFn>,
 }
 
 static CONTEXT: OnceLock<RwLock<GameContext>> = OnceLock::new();
@@ -31,8 +35,21 @@ pub fn context() -> GameContext {
 
 pub fn resolve_mod_payload(payload: &str) -> Result<PathBuf, String> {
     let raw = Path::new(payload);
-    if raw.is_absolute() && raw.is_file() {
-        return Ok(raw.to_path_buf());
+    if raw.as_os_str().is_empty() {
+        return Err("payload is empty".to_string());
+    }
+    if raw.is_absolute() {
+        return Err("payload must be relative to mods/".to_string());
+    }
+    if raw.components().any(|component| {
+        matches!(
+            component,
+            std::path::Component::ParentDir
+                | std::path::Component::Prefix(_)
+                | std::path::Component::RootDir
+        )
+    }) {
+        return Err("payload must not escape mods/".to_string());
     }
 
     let context = context();
@@ -43,6 +60,10 @@ pub fn resolve_mod_payload(payload: &str) -> Result<PathBuf, String> {
     let direct = mods_root.join(payload);
     if direct.is_file() {
         return Ok(direct);
+    }
+
+    if raw.components().count() > 1 {
+        return Err(format!("payload not found under mods root: {payload}"));
     }
 
     let mut stack = vec![mods_root];
@@ -66,4 +87,18 @@ pub fn resolve_mod_payload(payload: &str) -> Result<PathBuf, String> {
     }
 
     Err(format!("payload not found under mods root: {payload}"))
+}
+
+#[must_use]
+pub fn active_character() -> Option<Oppw4ActiveCharacter> {
+    let context = context();
+    let active_character = context.active_character?;
+    let mut output = Oppw4ActiveCharacter::default();
+    let code = unsafe { active_character(context.host_context as *mut _, &mut output) };
+    if code == 0 {
+        Some(output)
+    } else {
+        diagnostics::write_log(format!("active_character provider failed code={code}"));
+        None
+    }
 }

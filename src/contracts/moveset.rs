@@ -19,6 +19,8 @@ pub struct MovesetReplaceOutput {
     pub payload: String,
     pub linkdata_file: Option<String>,
     pub entry: Option<u32>,
+    pub payload_size: Option<u64>,
+    pub patch_count: Option<usize>,
     pub reason: Option<String>,
 }
 
@@ -48,6 +50,8 @@ impl HostFunction for MovesetReplace {
                 payload: input.payload,
                 linkdata_file: None,
                 entry: None,
+                payload_size: None,
+                patch_count: None,
                 reason: Some(String::from("unknown character")),
             });
         };
@@ -59,6 +63,8 @@ impl HostFunction for MovesetReplace {
                 payload: input.payload,
                 linkdata_file: None,
                 entry: None,
+                payload_size: None,
+                patch_count: None,
                 reason: Some(String::from("character has no known moveset entry")),
             });
         };
@@ -76,6 +82,8 @@ impl HostFunction for MovesetReplace {
                     payload: input.payload,
                     linkdata_file: Some(moveset.linkdata_file),
                     entry: Some(moveset.entry),
+                    payload_size: None,
+                    patch_count: None,
                     reason: Some(reason),
                 });
             }
@@ -89,6 +97,8 @@ impl HostFunction for MovesetReplace {
                     payload: input.payload,
                     linkdata_file: Some(moveset.linkdata_file),
                     entry: Some(moveset.entry),
+                    payload_size: None,
+                    patch_count: None,
                     reason: Some(format!(
                         "failed to read payload {}: {error}",
                         payload_path.display()
@@ -96,26 +106,47 @@ impl HostFunction for MovesetReplace {
                 });
             }
         };
-        if let Err(error) = linkdata::replace_entry(
-            "ltsdk2.moveset",
-            LinkDataFile::A,
-            moveset.entry,
-            payload_bytes,
-        ) {
+        if payload_bytes.is_empty() {
             return Ok(MovesetReplaceOutput {
                 accepted: false,
                 character_id: character.id,
                 payload: input.payload,
                 linkdata_file: Some(moveset.linkdata_file),
                 entry: Some(moveset.entry),
-                reason: Some(error),
+                payload_size: Some(0),
+                patch_count: None,
+                reason: Some("payload is empty".to_string()),
             });
         }
-        diagnostics::write_log(format!(
-            "moveset.replace registered character={} entry={} payload={}",
-            character.id,
+        let payload_size = payload_bytes.len() as u64;
+        let report = match linkdata::replace_entry(
+            "ltsdk2.moveset",
+            LinkDataFile::A,
             moveset.entry,
-            payload_path.display()
+            payload_bytes,
+        ) {
+            Ok(report) => report,
+            Err(error) => {
+                return Ok(MovesetReplaceOutput {
+                    accepted: false,
+                    character_id: character.id,
+                    payload: input.payload,
+                    linkdata_file: Some(moveset.linkdata_file),
+                    entry: Some(moveset.entry),
+                    payload_size: Some(payload_size),
+                    patch_count: None,
+                    reason: Some(error),
+                });
+            }
+        };
+        diagnostics::write_log(format!(
+            "moveset.replace accepted character={} file={} entry={} payload={} bytes={} patches={}",
+            character.id,
+            moveset.linkdata_file,
+            moveset.entry,
+            payload_path.display(),
+            payload_size,
+            report.patch_count
         ));
 
         Ok(MovesetReplaceOutput {
@@ -124,6 +155,8 @@ impl HostFunction for MovesetReplace {
             payload: input.payload,
             linkdata_file: Some(moveset.linkdata_file),
             entry: Some(moveset.entry),
+            payload_size: Some(payload_size),
+            patch_count: Some(report.patch_count),
             reason: None,
         })
     }

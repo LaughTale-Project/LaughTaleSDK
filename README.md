@@ -43,7 +43,7 @@ LTSDK-2.0 fournit au-dessus:
 - les types métier OPPW4
 - l'accès aux données propres du jeu
 - les exemples de scripts/mods
-- la future intégration dans `sdk.dll`
+- l'intégration légère dans `plugins/sdk/sdk.dll`
 
 ## Statut
 
@@ -67,7 +67,7 @@ Ce boot est testé hors jeu avec un dossier de mod réel: `mod.toml` + `main.ts`
 plugin_root/mods/<mod_id>/mod.toml -> main.ts -> TsVm -> character.find/moveset.replace -> ctx.on("player.characterChanged")
 ```
 
-Ce qui n'est pas encore branché: vrai `game.onTick`, vrais hooks mémoire génériques et données runtime complètes. Le patch LINKDATA via `moveset.replace` est maintenant validé en jeu sur l'exemple Whitebeard.
+Ce qui n'est pas encore branché: hooks mémoire génériques et données runtime complètes pour tous les domaines. `player.current`, `player.characterChanged`, `game.tick` et le patch LINKDATA via `moveset.replace` ont maintenant une première intégration légère.
 ## Package et smoke test
 
 Construire la DLL:
@@ -131,6 +131,7 @@ La génération passe par `ts-vm-embed`; LTSDK-2.0 ne possède pas son propre g�
 - `docs/05-first-contracts.md`: premiers contrats, avec statut de la première passe.
 - `docs/06-non-goals.md`: ce qu'on ne fait pas dans la première passe.
 - `docs/07-current-status.md`: état actuel après validation in-game et prochains focus.
+- `docs/08-modder-quickstart.md`: usage minimal pour écrire un mod TypeScript LTSDK-2.0.
 
 
 

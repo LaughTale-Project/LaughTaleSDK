@@ -1,4 +1,7 @@
-use ltsdk::contracts::{CharacterFind, MovesetReplace, PlayerCharacterChanged};
+use ltsdk::contracts::{
+    CharacterFind, CharacterList, MovesetReplace, PlayerCharacterChanged, PlayerCurrent,
+};
+use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::game::{self, GameContext};
 use ltsdk::runtime::{LtsdkRuntime, LtsdkRuntimeOptions};
 use serde_json::json;
@@ -56,6 +59,33 @@ fn character_find_accepts_canonical_id_and_alias() {
 }
 
 #[test]
+fn character_list_uses_imported_bank_and_filters() {
+    let output = CharacterList::call(
+        serde_json::from_value(json!({
+            "playableOnly": true,
+            "withMovesetsOnly": true,
+            "query": "white"
+        }))
+        .unwrap(),
+    )
+    .expect("list characters");
+
+    assert!(output.characters.len() >= 1);
+    assert!(
+        output
+            .characters
+            .iter()
+            .any(|character| character.id == "newgate")
+    );
+    assert!(
+        output
+            .characters
+            .iter()
+            .all(|character| character.playable_id.is_some() && character.moveset.is_some())
+    );
+}
+
+#[test]
 fn moveset_replace_returns_planned_linkdata_target() {
     let temp = tempdir().expect("create temp dir");
     let mods_root = temp.path().join("mods");
@@ -75,6 +105,70 @@ fn moveset_replace_returns_planned_linkdata_target() {
     assert_eq!(output.character_id, "zoro");
     assert_eq!(output.linkdata_file.as_deref(), Some("LINKDATA_A"));
     assert_eq!(output.entry, Some(69));
+    assert_eq!(output.payload_size, Some(4));
+    assert_eq!(output.patch_count, Some(1));
+}
+
+#[test]
+fn moveset_replace_rejects_payloads_that_escape_mods_root() {
+    let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let output = MovesetReplace::call(
+        serde_json::from_value(json!({ "characterId": "zoro", "payload": "../zoro.bin" })).unwrap(),
+    )
+    .expect("replace moveset");
+
+    assert!(!output.accepted);
+    assert_eq!(
+        output.reason.as_deref(),
+        Some("payload must not escape mods/")
+    );
+}
+
+#[test]
+fn player_current_reads_active_character_from_game_context() {
+    unsafe extern "system" fn active_character(
+        _host_context: *mut std::ffi::c_void,
+        out: *mut Oppw4ActiveCharacter,
+    ) -> i32 {
+        if out.is_null() {
+            return -1;
+        }
+        unsafe {
+            *out = Oppw4ActiveCharacter {
+                runtime_id: 12,
+                local_player: 0,
+                sequence: 7,
+                ..Oppw4ActiveCharacter::default()
+            };
+        }
+        0
+    }
+
+    game::set_context(GameContext {
+        active_character: Some(active_character),
+        ..GameContext::default()
+    });
+
+    let output =
+        PlayerCurrent::call(serde_json::from_value(json!({})).unwrap()).expect("current player");
+
+    assert_eq!(output.current.runtime_id, Some(12));
+    assert_eq!(output.current.sequence, 7);
+    assert_eq!(
+        output
+            .current
+            .character
+            .as_ref()
+            .map(|character| character.id.as_str()),
+        Some("newgate")
+    );
 }
 
 #[test]

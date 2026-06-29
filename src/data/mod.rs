@@ -4,6 +4,7 @@
 //! to make the contracts useful and testable while LTSDK-2.0 stays contract-first.
 
 use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 use ts_embed_vm::TsSchema;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TsSchema)]
@@ -14,7 +15,9 @@ pub struct CharacterInfo {
     pub aliases: Vec<String>,
     pub playable_id: Option<u32>,
     pub runtime_id: Option<u32>,
+    pub boss_runtime_id: Option<u32>,
     pub model_id: Option<u32>,
+    pub model_stem: Option<String>,
     pub moveset: Option<MovesetInfo>,
 }
 
@@ -27,67 +30,76 @@ pub struct MovesetInfo {
 
 #[must_use]
 pub fn characters() -> Vec<CharacterInfo> {
-    vec![
-        CharacterInfo {
-            id: String::from("zoro"),
-            display_name: String::from("Roronoa Zoro"),
-            aliases: vec![String::from("roronoa_zoro"), String::from("zorro")],
-            playable_id: Some(1),
-            runtime_id: Some(1),
-            model_id: Some(1),
-            moveset: Some(MovesetInfo {
-                linkdata_file: String::from("LINKDATA_A"),
-                entry: 69,
-            }),
-        },
-        CharacterInfo {
-            id: String::from("luffy"),
-            display_name: String::from("Monkey D. Luffy"),
-            aliases: vec![String::from("mugiwara"), String::from("straw_hat")],
-            playable_id: Some(0),
-            runtime_id: Some(0),
-            model_id: Some(0),
-            moveset: None,
-        },
-        CharacterInfo {
-            id: String::from("ace"),
-            display_name: String::from("Portgas D. Ace"),
-            aliases: Vec::new(),
-            playable_id: Some(5),
-            runtime_id: Some(5),
-            model_id: Some(5),
-            moveset: Some(MovesetInfo {
-                linkdata_file: String::from("LINKDATA_A"),
-                entry: 58,
-            }),
-        },
-        CharacterInfo {
-            id: String::from("newgate"),
-            display_name: String::from("Edward Newgate"),
-            aliases: vec![
-                String::from("whitebeard"),
-                String::from("edward_newgate"),
-                String::from("barbe_blanche"),
-            ],
-            playable_id: Some(12),
-            runtime_id: Some(12),
-            model_id: Some(12),
-            moveset: Some(MovesetInfo {
-                linkdata_file: String::from("LINKDATA_A"),
-                entry: 80,
-            }),
-        },
-    ]
+    character_table().to_vec()
 }
 
 #[must_use]
 pub fn find_character(id_or_alias: &str) -> Option<CharacterInfo> {
     let needle = id_or_alias.trim().to_ascii_lowercase();
-    characters().into_iter().find(|character| {
-        character.id == needle
-            || character
-                .aliases
-                .iter()
-                .any(|alias| alias.eq_ignore_ascii_case(&needle))
-    })
+    character_table()
+        .iter()
+        .find(|character| {
+            character.id == needle
+                || character
+                    .aliases
+                    .iter()
+                    .any(|alias| alias.eq_ignore_ascii_case(&needle))
+        })
+        .cloned()
+}
+
+#[must_use]
+pub fn find_character_by_runtime_id(runtime_id: u32) -> Option<CharacterInfo> {
+    character_table()
+        .iter()
+        .find(|character| character.runtime_id == Some(runtime_id))
+        .cloned()
+}
+
+fn character_table() -> &'static [CharacterInfo] {
+    static CHARACTERS: OnceLock<Vec<CharacterInfo>> = OnceLock::new();
+    CHARACTERS
+        .get_or_init(|| {
+            serde_json::from_str::<Vec<GeneratedCharacter>>(include_str!(
+                "characters.generated.json"
+            ))
+            .expect("embedded character bank must be valid JSON")
+            .into_iter()
+            .map(CharacterInfo::from)
+            .collect()
+        })
+        .as_slice()
+}
+
+#[derive(Debug, Deserialize)]
+struct GeneratedCharacter {
+    canonical: String,
+    display_name: String,
+    #[serde(default)]
+    aliases: Vec<String>,
+    playable_id: Option<u32>,
+    runtime_id: Option<u32>,
+    boss_runtime_id: Option<u32>,
+    model_id: Option<u32>,
+    model_stem: Option<String>,
+    moveset_linkdata_entry: Option<u32>,
+}
+
+impl From<GeneratedCharacter> for CharacterInfo {
+    fn from(value: GeneratedCharacter) -> Self {
+        Self {
+            id: value.canonical,
+            display_name: value.display_name,
+            aliases: value.aliases,
+            playable_id: value.playable_id,
+            runtime_id: value.runtime_id,
+            boss_runtime_id: value.boss_runtime_id,
+            model_id: value.model_id,
+            model_stem: value.model_stem,
+            moveset: value.moveset_linkdata_entry.map(|entry| MovesetInfo {
+                linkdata_file: String::from("LINKDATA_A"),
+                entry,
+            }),
+        }
+    }
 }

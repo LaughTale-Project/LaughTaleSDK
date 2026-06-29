@@ -7,10 +7,10 @@ mod moveset;
 mod player;
 
 pub use character::{CharacterFind, CharacterList};
-pub use game::GameTick;
+pub use game::{GameTick, GameTickPayload};
 pub use log::LogInfo;
 pub use moveset::MovesetReplace;
-pub use player::{PlayerCharacterChanged, PlayerCurrent};
+pub use player::{PlayerCharacterChanged, PlayerCharacterChangedPayload, PlayerCurrent};
 use ts_embed_vm::{InMemoryHostContractRegistry, VmError};
 
 /// Registers the first LTSDK-2.0 contract set in a `ts-vm-embed` registry.
