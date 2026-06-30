@@ -92,7 +92,8 @@ La verticale RDB/costume est maintenant branchee et testee hors jeu:
 - `costume.replace` resolve les costumes depuis `oppw4-data/costumes.generated.json`;
 - `costume.replace` valide tout le batch RDB avant d'appliquer, donc un refus ne laisse pas de remplacement partiel;
 - le template `examples/typescript/big_mom_costume_patch` est execute hors jeu avec payloads factices et enregistre deux remplacements RDB;
-- les mods legacy sans `mod.toml` sont convertis en script TS qui appelle `rdb.replace`.
+- les mods legacy sans `mod.toml` sont convertis en script TS qui appelle `rdb.replace`;
+- `legacyStatus()` compte les remplacements RDB acceptes, pas seulement les fichiers legacy detectes.
 
 Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip`, expose les dossiers depackes comme payload roots, genere le TS legacy quand un zip n'a pas de `mod.toml`, repack le `.zip` original avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. Les zips projet avec `mod.toml` sont charges depuis le cache discovery et leurs payloads sont resolus depuis ce meme cache. Les payload roots restent volontairement disponibles apres le chargement pour les appels de contrats plus tardifs, par exemple depuis une fonction exportee ou un callback. Le repack legacy preserve les entrees existantes, remplace les TS generes invalides/non UTF-8, et reste idempotent: si le TS genere existe deja dans le zip avec le meme contenu, le zip n'est pas reecrit. Les API publiques zip acceptent aussi les chemins relatifs a `mods/` et rejettent les chemins qui sortent de ce root. `rdb` ne connait pas les zips; il reste execute via le TS genere ou ecrit par le moddeur.
 
