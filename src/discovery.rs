@@ -940,6 +940,7 @@ mod tests {
                     b"abc".as_slice(),
                 ),
                 ("readme.txt", b"keep me".as_slice()),
+                ("payloads/extra.zip", b"payload zip".as_slice()),
             ],
         );
 
@@ -954,9 +955,12 @@ mod tests {
             b"abc",
         );
         assert_zip_entry_eq(&zip_path, "readme.txt", b"keep me");
+        assert_zip_entry_eq(&zip_path, "payloads/extra.zip", b"payload zip");
         assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_manual.ts");
+        assert_no_repacked_zip_cache(temp.path(), "legacy.zip");
         assert_no_repacked_zip_cache(temp.path(), "legacy.ltsdk.zip");
-        assert_no_zip_files_in_discovery_cache(temp.path());
+        assert_cached_payload_zip_exists(temp.path(), "legacy", "payloads/extra.zip");
+        assert_no_package_zip_copies_in_discovery_cache(temp.path());
     }
     #[test]
     fn discovery_unpacks_zip_and_rewrites_original_with_generated_ts() {
@@ -983,8 +987,9 @@ mod tests {
                 .any(|root| root.ends_with("legacy"))
         );
         assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_legacy.ts");
+        assert_no_repacked_zip_cache(temp.path(), "legacy.zip");
         assert_no_repacked_zip_cache(temp.path(), "legacy.ltsdk.zip");
-        assert_no_zip_files_in_discovery_cache(temp.path());
+        assert_no_package_zip_copies_in_discovery_cache(temp.path());
 
         let first_modified = zip_path
             .metadata()
@@ -1016,17 +1021,34 @@ mod tests {
         );
     }
 
-    fn assert_no_zip_files_in_discovery_cache(root: &Path) {
+    fn assert_no_package_zip_copies_in_discovery_cache(root: &Path) {
         let cache_root = root.join("cache").join("discovery");
-        for path in collect_files(&cache_root) {
+        let Ok(entries) = fs::read_dir(&cache_root) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
             assert!(
                 !path
                     .extension()
                     .is_some_and(|extension| extension.eq_ignore_ascii_case("zip")),
-                "discovery cache must not keep zip archives: {}",
+                "discovery cache must not keep package zip copies: {}",
                 path.display()
             );
         }
+    }
+
+    fn assert_cached_payload_zip_exists(root: &Path, zip_stem: &str, relative_path: &str) {
+        let payload_zip = root
+            .join("cache")
+            .join("discovery")
+            .join(zip_stem)
+            .join(relative_path);
+        assert!(
+            payload_zip.is_file(),
+            "discovery cache should keep unpacked payload zip files: {}",
+            payload_zip.display()
+        );
     }
 
     fn assert_zip_contains(path: &Path, expected: &str) {
