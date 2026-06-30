@@ -478,6 +478,23 @@ mod tests {
     }
 
     #[test]
+    fn unpack_zip_mod_rejects_entries_that_escape_cache_root() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(&mods).expect("mods dir");
+        let zip_path = mods.join("evil.zip");
+        write_zip(&zip_path, &[("../escape.txt", b"nope".as_slice())]);
+        let discovery = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"));
+
+        let error = discovery
+            .unpack_zip_mod(&zip_path)
+            .expect_err("zip traversal must fail");
+
+        assert!(matches!(error, DiscoveryError::UnsafeZipEntry(entry) if entry == "../escape.txt"));
+        assert!(!temp.path().join("escape.txt").exists());
+    }
+
+    #[test]
     fn discovery_unpacks_zip_and_rewrites_original_with_generated_ts() {
         let temp = tempdir().expect("temp dir");
         let mods = temp.path().join("mods");
