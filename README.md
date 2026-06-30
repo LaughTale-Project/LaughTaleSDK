@@ -77,6 +77,8 @@ Ce qui n'est pas encore branché: hooks mémoire génériques et données runtim
 
 ## Package et smoke test
 
+Le repo pin le toolchain dans `rust-toolchain.toml` (`nightly-2026-03-06`). Depuis la racine du repo, `cargo` utilisera donc le même toolchain que le script de build.
+
 Construire la DLL:
 
 ```powershell
