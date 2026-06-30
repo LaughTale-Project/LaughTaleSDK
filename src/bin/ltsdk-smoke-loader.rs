@@ -90,6 +90,7 @@ fn verify_package_layout(dist_dir: &std::path::Path) -> Result<(), Box<dyn Error
             .join("whitebeard_moveset")
             .join("mod.toml"),
     )?;
+    require_absent(&dist_dir.join("mods").join("big_mom_costume_patch"))?;
 
     let manifest = fs::read_to_string(sdk_dir.join("plugin.toml"))?;
     if !manifest.contains("entry = \"sdk.dll\"") {
@@ -124,6 +125,13 @@ fn require_log_contains(logs: &[String], needle: &str) -> Result<(), Box<dyn Err
         Ok(())
     } else {
         Err(format!("smoke loader did not observe loader callback log: {needle}").into())
+    }
+}
+fn require_absent(path: &std::path::Path) -> Result<(), Box<dyn Error>> {
+    if path.exists() {
+        Err(format!("unexpected packaged path: {}", path.display()).into())
+    } else {
+        Ok(())
     }
 }
 fn require_file(path: &std::path::Path) -> Result<(), Box<dyn Error>> {
