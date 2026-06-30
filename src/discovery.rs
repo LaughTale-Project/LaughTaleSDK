@@ -177,12 +177,11 @@ impl ModDiscovery {
         script_id: &str,
         source: &str,
     ) -> Result<PathBuf, DiscoveryError> {
-        let package_root = self.zip_package_root(mods_root, zip_path);
-        fs::create_dir_all(&package_root).map_err(DiscoveryError::Io)?;
         let generated_name = generated_ts_zip_name(script_id);
         if zip_entry_text_matches(zip_path, &generated_name, source)? {
             return Ok(zip_path.to_path_buf());
         }
+        let package_root = self.unpack_zip_mod_from_root(mods_root, zip_path)?;
         let generated_ts = package_root.join(&generated_name);
         if let Some(parent) = generated_ts.parent() {
             fs::create_dir_all(parent).map_err(DiscoveryError::Io)?;
@@ -809,6 +808,37 @@ mod tests {
         assert_zip_contains(&second_zip, ".ltsdk-generated/legacy_b__skin.ts");
     }
     #[test]
+    fn repack_zip_with_generated_ts_preserves_original_entries_without_prior_unpack() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(&mods).expect("mods dir");
+        let zip_path = mods.join("legacy.zip");
+        write_zip(
+            &zip_path,
+            &[
+                (
+                    "CharacterEditor/MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+                    b"abc".as_slice(),
+                ),
+                ("readme.txt", b"keep me".as_slice()),
+            ],
+        );
+
+        let rewritten = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .repack_zip_with_generated_ts(&zip_path, "legacy_manual", "export {};")
+            .expect("repack zip");
+
+        assert_eq!(rewritten, zip_path);
+        assert_zip_entry_eq(
+            &zip_path,
+            "CharacterEditor/MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+            b"abc",
+        );
+        assert_zip_entry_eq(&zip_path, "readme.txt", b"keep me");
+        assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_manual.ts");
+        assert_no_repacked_zip_cache(temp.path(), "legacy.ltsdk.zip");
+    }
+    #[test]
     fn discovery_unpacks_zip_and_rewrites_original_with_generated_ts() {
         let temp = tempdir().expect("temp dir");
         let mods = temp.path().join("mods");
@@ -869,6 +899,17 @@ mod tests {
         let file = File::open(path).expect("zip file");
         let mut archive = zip::ZipArchive::new(file).expect("zip archive");
         assert!(archive.by_name(expected).is_ok(), "missing {expected}");
+    }
+
+    fn assert_zip_entry_eq(path: &Path, expected: &str, expected_bytes: &[u8]) {
+        let file = File::open(path).expect("zip file");
+        let mut archive = zip::ZipArchive::new(file).expect("zip archive");
+        let mut entry = archive
+            .by_name(expected)
+            .unwrap_or_else(|_| panic!("missing {expected}"));
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).expect("read zip entry");
+        assert_eq!(bytes, expected_bytes);
     }
 
     fn assert_zip_missing(path: &Path, expected: &str) {
