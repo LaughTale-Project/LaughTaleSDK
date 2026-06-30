@@ -21,7 +21,11 @@ function Invoke-Step {
         [scriptblock]$Action
     )
     Write-Host "==> $Name"
+    $global:LASTEXITCODE = 0
     & $Action
+    if ($global:LASTEXITCODE -ne 0) {
+        throw "$Name failed with exit code $global:LASTEXITCODE"
+    }
 }
 
 Push-Location $RepoRoot

@@ -4,6 +4,7 @@ use ltsdk::contracts::{
 };
 use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::game::{self, GameContext};
+use ltsdk::rdb;
 use ltsdk::runtime::{LtsdkRuntime, LtsdkRuntimeOptions};
 use serde_json::json;
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -17,6 +18,10 @@ fn test_lock() -> MutexGuard<'static, ()> {
         .get_or_init(|| Mutex::new(()))
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn reset_rdb_for_test(root: &std::path::Path) {
+    rdb::initialize(root.join("game"));
 }
 
 #[test]
@@ -131,6 +136,7 @@ fn character_list_uses_imported_bank_and_filters() {
 fn rdb_replace_accepts_known_target_and_payload() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
     let mods_root = temp.path().join("mods");
     std::fs::create_dir_all(&mods_root).expect("create mods root");
     std::fs::write(mods_root.join("hair.g1t"), [1, 2, 3, 4]).expect("write payload");
@@ -161,6 +167,7 @@ fn rdb_replace_accepts_known_target_and_payload() {
 fn costume_replace_resolves_texture_part_to_rdb_target() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
     let mods_root = temp.path().join("mods");
     std::fs::create_dir_all(&mods_root).expect("create mods root");
     std::fs::write(mods_root.join("linlin_hair.g1t"), [9, 8, 7, 6]).expect("write payload");
@@ -198,6 +205,7 @@ fn costume_replace_resolves_texture_part_to_rdb_target() {
 fn costume_replace_accepts_exact_file_escape_hatch() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
     let mods_root = temp.path().join("mods");
     std::fs::create_dir_all(&mods_root).expect("create mods root");
     std::fs::write(mods_root.join("custom.g1t"), [1, 3, 3, 7]).expect("write payload");
@@ -422,6 +430,7 @@ export function bootStatus() {
 fn runtime_loads_legacy_loose_rdb_mods_as_generated_scripts() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
     let mods_root = temp.path().join("mods");
     let legacy_dir = mods_root.join("linlin_legacy").join("CharacterEditor");
     std::fs::create_dir_all(&legacy_dir).expect("create legacy dir");
@@ -456,6 +465,7 @@ fn runtime_loads_legacy_loose_rdb_mods_as_generated_scripts() {
 fn runtime_loads_legacy_zip_rdb_mods_as_generated_scripts() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
     let mods_root = temp.path().join("mods");
     std::fs::create_dir_all(&mods_root).expect("create mods root");
     let zip_path = mods_root.join("linlin_zip.zip");
