@@ -7,6 +7,65 @@ use ts_embed_vm::{HostContract, HostContractKind, HostFunction, Schema, TsSchema
 
 #[derive(Debug, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct CostumeListInput {
+    pub character_id: String,
+    #[serde(default)]
+    pub slot: Option<String>,
+}
+
+#[derive(Debug, Serialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CostumeListOutput {
+    pub character_id: String,
+    pub costumes: Vec<CostumeInfo>,
+    pub reason: Option<String>,
+}
+
+pub struct CostumeList;
+
+impl HostContract for CostumeList {
+    const NAME: &'static str = "costume.list";
+
+    fn schema() -> Schema {
+        CostumeListInput::schema()
+    }
+
+    fn kind() -> HostContractKind {
+        HostContractKind::Function
+    }
+}
+
+impl HostFunction for CostumeList {
+    type Input = CostumeListInput;
+    type Output = CostumeListOutput;
+
+    fn call(input: Self::Input) -> Result<Self::Output, VmError> {
+        let Some(character) = find_character(&input.character_id) else {
+            return Ok(CostumeListOutput {
+                character_id: input.character_id,
+                costumes: Vec::new(),
+                reason: Some(String::from("unknown character")),
+            });
+        };
+
+        let costumes = match input.slot {
+            Some(slot) => character
+                .costumes
+                .into_iter()
+                .filter(|costume| costume.id.eq_ignore_ascii_case(&slot))
+                .collect(),
+            None => character.costumes,
+        };
+
+        Ok(CostumeListOutput {
+            character_id: character.id,
+            costumes,
+            reason: None,
+        })
+    }
+}
+#[derive(Debug, Deserialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct CostumeReplaceInput {
     pub character_id: String,
     pub slot: String,

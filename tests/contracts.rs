@@ -1,6 +1,6 @@
 use ltsdk::contracts::{
-    CharacterFind, CharacterList, CostumeReplace, MovesetReplace, PlayerCharacterChanged,
-    PlayerCurrent, RdbReplace,
+    CharacterFind, CharacterList, CostumeList, CostumeReplace, MovesetReplace,
+    PlayerCharacterChanged, PlayerCurrent, RdbReplace,
 };
 use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::game::{self, GameContext};
@@ -40,6 +40,7 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     let dts = std::fs::read_to_string(generated.join("tsvm.d.ts")).expect("read dts");
 
     assert!(sdk.contains("type CharacterFindInput = string | { id: string; };"));
+    assert!(sdk.contains("type CostumeListOutput = { characterId: string; costumes: CostumeInfo[]; reason?: string | null; };"));
     assert!(sdk.contains("type CostumeReplaceOutput = { accepted: boolean; characterId: string; slot: string; replacements: RdbReplaceOutput[]; reason?: string | null; };"));
     assert!(sdk.contains("type RdbReplaceOutput = { accepted: boolean; target: string; payload: string; targetHash?: string | null; payloadSize?: number | null; patchCount?: number | null; reason?: string | null; };"));
     assert!(sdk.contains("export const character = {"));
@@ -50,6 +51,7 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("export const rdb = {"));
     assert!(sdk.contains("replace(input: RdbReplaceInput): RdbReplaceOutput"));
     assert!(sdk.contains("export const costume = {"));
+    assert!(sdk.contains("list(input: CostumeListInput): CostumeListOutput"));
     assert!(sdk.contains("replace(input: CostumeReplaceInput): CostumeReplaceOutput"));
     assert!(sdk.contains("export const player = {"));
     assert!(sdk.contains("current(input: PlayerCurrentInput): PlayerCurrentOutput"));
@@ -61,6 +63,7 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("onTick(handler: HostEventHandler<\"game.tick\">): void"));
     assert!(sdk.contains("return __ctx.on(\"game.tick\", handler);"));
     assert!(dts.contains("declare namespace costume"));
+    assert!(dts.contains("export function list(input: CostumeListInput): CostumeListOutput"));
     assert!(
         dts.contains("export function replace(input: CostumeReplaceInput): CostumeReplaceOutput")
     );
@@ -240,6 +243,27 @@ fn rdb_replace_rejects_absolute_payloads() {
     assert_eq!(rdb::replacement_count(), 0);
 }
 
+#[test]
+fn costume_list_returns_costume_slots_and_texture_metadata() {
+    let output = CostumeList::call(
+        serde_json::from_value(json!({
+            "characterId": "big_mom",
+            "slot": "default"
+        }))
+        .unwrap(),
+    )
+    .expect("list big mom costume data");
+
+    assert_eq!(output.character_id, "linlin");
+    assert!(output.reason.is_none());
+    assert_eq!(output.costumes.len(), 1);
+    let costume = &output.costumes[0];
+    assert_eq!(costume.id, "default");
+    assert_eq!(costume.asset_stem, "MPLC046_Linlin");
+    assert!(costume.textures.iter().any(|texture| texture.part == "hair"
+        && texture.usage == "albedo"
+        && texture.name == "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t"));
+}
 #[test]
 fn costume_replace_resolves_texture_part_to_rdb_target() {
     let _guard = test_lock();

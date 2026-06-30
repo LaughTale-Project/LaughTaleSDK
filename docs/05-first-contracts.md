@@ -90,6 +90,35 @@ Source probable:
 
 Priorité: haute.
 
+### `costume.list`
+
+But: explorer les costumes connus d'un personnage avant de planifier un remplacement.
+
+Input actuel:
+
+```rust
+struct CostumeListInput {
+    character_id: String,
+    slot: Option<String>,
+}
+```
+
+Output actuel:
+
+```rust
+struct CostumeListOutput {
+    character_id: String,
+    costumes: Vec<CostumeInfo>,
+    reason: Option<String>,
+}
+```
+
+Source actuelle:
+
+- `oppw4-data/costumes.generated.json`
+
+Priorité: haute pour l'ergonomie modder costume, car ce contrat rend les slots/assets/textures inspectables depuis TS avant `costume.replace`.
+
 ## Priorité 2
 
 ### `moveset.replace`

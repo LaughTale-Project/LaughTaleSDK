@@ -89,6 +89,22 @@ rdb.replace({
 
 `target` doit etre un nom de fichier connu du catalogue RDB. `payload` reste relatif aux roots de payload decouverts; les chemins absolus et les chemins avec `..` sont refuses. Utiliser un chemin plus precis si plusieurs mods contiennent le meme nom de fichier.
 
+## Explorer les costumes
+
+Avant de remplacer un costume, `costume.list` permet de voir les slots, assets et textures connus par LTSDK:
+
+```ts
+const slots = costume.list({ characterId: "big_mom" });
+
+for (const slot of slots.costumes) {
+  log.info({ message: `${slot.id} -> ${slot.assetStem}` });
+}
+
+const defaultSlot = costume.list({ characterId: "big_mom", slot: "default" });
+const hairTextures = defaultSlot.costumes[0]?.textures.filter(texture => texture.part === "hair") ?? [];
+```
+
+`slot` est optionnel. Sans `slot`, LTSDK renvoie tous les costumes connus du personnage; avec `slot`, il filtre uniquement ce costume. Cette liste vient de `oppw4-data/costumes.generated.json`, donc elle sert aussi a comprendre quand il faut utiliser l'echappatoire exacte `files`.
 ## Remplacer un costume
 
 Pour un usage plus domaine, utiliser `costume.replace`:

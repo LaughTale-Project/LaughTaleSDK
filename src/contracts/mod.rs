@@ -9,7 +9,7 @@ mod player;
 mod rdb;
 
 pub use character::{CharacterFind, CharacterList};
-pub use costume::CostumeReplace;
+pub use costume::{CostumeList, CostumeReplace};
 pub use game::{GameTick, GameTickPayload};
 pub use log::LogInfo;
 pub use moveset::MovesetReplace;
@@ -24,6 +24,7 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<CharacterFind>()?
         .typed_function::<CharacterList>()?
         .typed_function::<RdbReplace>()?
+        .typed_function::<CostumeList>()?
         .typed_function::<CostumeReplace>()?
         .typed_function::<MovesetReplace>()?
         .typed_function::<PlayerCurrent>()?

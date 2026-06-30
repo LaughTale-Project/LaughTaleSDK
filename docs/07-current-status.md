@@ -76,6 +76,7 @@ Contrats presents aujourd'hui:
 - `character.list`
 - `moveset.replace`
 - `rdb.replace`
+- `costume.list`
 - `costume.replace`
 - `player.current`
 - `player.onCharacterChanged`
@@ -90,6 +91,7 @@ La verticale RDB/costume est maintenant branchee et testee hors jeu:
 - le provider `ltsdk2.rdb` est enregistre par le boot FFI;
 - le provider patch les index `.rdb` comme l'ancien patcher (`block + 0x18` size, `block + 0x2c` external flag);
 - le provider ouvre et sert les payloads remplaces via `open_path/read/seek/size`;
+- `costume.list` expose les slots/assets/textures connus depuis `oppw4-data/costumes.generated.json`;
 - `costume.replace` resolve les costumes depuis `oppw4-data/costumes.generated.json`;
 - `costume.replace` valide tout le batch RDB avant d'appliquer, donc un refus ne laisse pas de remplacement partiel;
 - le template `examples/typescript/big_mom_costume_patch` est execute hors jeu avec payloads factices et enregistre deux remplacements RDB;
@@ -98,7 +100,7 @@ La verticale RDB/costume est maintenant branchee et testee hors jeu:
 
 Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip`, expose les dossiers depackes comme payload roots, genere le TS legacy quand un zip n'a pas de `mod.toml`, repack le `.zip` original avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. Les zips projet avec `mod.toml` sont charges depuis le cache discovery et leurs payloads sont resolus depuis ce meme cache. Les payload roots restent volontairement disponibles apres le chargement pour les appels de contrats plus tardifs, par exemple depuis une fonction exportee ou un callback. Le repack legacy preserve les entrees existantes, remplace les TS generes invalides/non UTF-8, et reste idempotent: si le TS genere existe deja dans le zip avec le meme contenu, le zip n'est pas reecrit. Les API publiques zip acceptent aussi les chemins relatifs a `mods/` et rejettent les chemins qui sortent de ce root. Le cache discovery ne garde pas de copie archive du package (`legacy.zip`, `.ltsdk.zip`), mais il conserve les fichiers depackes du mod, y compris un `.zip` si ce fichier est un payload legitime. `rdb` ne connait pas les zips; il reste execute via le TS genere ou ecrit par le moddeur.
 
-Verification locale actuelle: `cargo +nightly-2026-03-06 test` passe avec 44 tests lib et 24 tests contracts. Les commandes README principales ont ete validees avec le toolchain pin: `cargo build --lib`, `cargo run --bin ltsdk-generate-sdk -- <generated-dir>`, `cargo run --bin ltsdk-package -- <dist-dir>` et `cargo run --bin ltsdk-smoke-loader -- <dist-dir>`. Le chemin release/package/smoke passe aussi via `scripts\build-next-dll.ps1 -DistDir <temp-dist> -SkipTests`: generation costume data, build release, package dist, smoke loader, et boot du mod Whitebeard depuis le dist.
+Verification locale actuelle: `cargo +nightly-2026-03-06 test` passe avec 44 tests lib et 25 tests contracts. Les commandes README principales ont ete validees avec le toolchain pin: `cargo build --lib`, `cargo run --bin ltsdk-generate-sdk -- <generated-dir>`, `cargo run --bin ltsdk-package -- <dist-dir>` et `cargo run --bin ltsdk-smoke-loader -- <dist-dir>`. Le chemin release/package/smoke passe aussi via `scripts\build-next-dll.ps1 -DistDir <temp-dist> -SkipTests`: generation costume data, build release, package dist, smoke loader, et boot du mod Whitebeard depuis le dist.
 
 Ce qu'il manque pour dire que la partie costume est prouvee en jeu: un vrai mod costume/legacy `.g1t` a lancer dans OPPW4. On n'a pas fabrique de faux payload pour eviter un test dangereux.
 
@@ -125,7 +127,7 @@ Les cinq priorites de cette note ont maintenant une premiere implementation prop
 
 4. Usage modder minimal
    - documente dans `docs/08-modder-quickstart.md`;
-   - couvre `mods/<id>`, `.zip` projet, `mod.toml`, `character.find`, `character.list`, `moveset.replace`, `costume.replace`, `rdb.replace`, callbacks et logs.
+   - couvre `mods/<id>`, `.zip` projet, `mod.toml`, `character.find`, `character.list`, `costume.list`, `moveset.replace`, `costume.replace`, `rdb.replace`, callbacks et logs.
 
 5. Integration loader simple
    - garde `plugins/sdk/sdk.dll`;
