@@ -39,7 +39,7 @@ Responsabilités:
 - configurer cache, validation et options runtime
 - enregistrer tous les contrats LTSDK dans le registry
 - écrire les fichiers SDK générés
-- découvrir `mods/<mod_id>/mod.toml` et les `.zip` sous `plugin_root/mods/`
+- découvrir `mods/<mod_id>/mod.toml` et les `.zip` sous `game_root/mods/` pour le boot OPPW4 actuel
 - depack les `.zip` dans le cache discovery
 - charger les scripts/mods validés depuis `mod.toml`
 

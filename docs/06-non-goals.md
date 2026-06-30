@@ -110,7 +110,7 @@ Les données seront durcies au fil des contrats réels.
 
 ## Frontière après la première implémentation
 
-Le boot hors jeu est maintenant autorisé et implémenté: `ltsdk_core_initialize` peut scanner `plugin_root/mods/<mod_id>/mod.toml` et charger chaque `main.ts` dans `TsVm`.
+Le boot hors jeu est maintenant autorisé et implémenté: `oppw4_sdk_core_initialize` scanne `game_root/mods/<mod_id>/mod.toml` pour le layout OPPW4 actuel, et `ltsdk_core_initialize` reste disponible pour les tests/dev autour de `plugin_root`.
 
 Depuis la première validation en jeu, `plugins/sdk/sdk.dll` est aussi packagé/installé au bon endroit et chargé par OPPW4. La frontière restante n'est plus le chargement de base, mais la validation progressive des contrats domaine en conditions réelles:
 
