@@ -3,7 +3,7 @@
 Ancien dossier source:
 
 ```text
-C:\Users\Osef\Documents\Codex\oppw4-sdk-split\oppw4-sdk
+<split-root>/oppw4-sdk
 ```
 
 Ce projet contient beaucoup de valeur, mais pas sous une forme à reprendre directement.

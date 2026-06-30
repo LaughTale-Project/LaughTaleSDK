@@ -3,7 +3,7 @@
 Ancien dossier source:
 
 ```text
-C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK
+<split-root>/LTSDK
 ```
 
 L'ancien LTSDK porte une bonne intuition produit, mais son implémentation est trop lourde pour servir de base directe.

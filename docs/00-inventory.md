@@ -6,7 +6,7 @@ LTSDK-2.0 ne part pas du code existant. Les anciens projets servent de documenta
 
 ## Sources inspectées
 
-### `C:\Users\Osef\Documents\Codex\oppw4-sdk-split\oppw4-sdk`
+### `<split-root>/oppw4-sdk`
 
 Ancien workspace expérimental OPPW4 SDK.
 
@@ -33,7 +33,7 @@ Inspiration seulement:
 - workspace trop large.
 - séparation `bridges/core`, `bridges/js`, `sdk/plugins` telle quelle.
 
-### `C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK`
+### `<split-root>/LTSDK`
 
 Ancien essai de SDK monolithique `sdk.dll`.
 
@@ -60,7 +60,7 @@ Inspiration seulement:
 - descriptors/macros maison si `ts-vm-embed` couvre le besoin.
 - runtime service catalog complet.
 
-### `D:\ts-vm-embed`
+### `<local-dev>/ts-vm-embed`
 
 Moteur TypeScript embarqué à utiliser comme dépendance.
 

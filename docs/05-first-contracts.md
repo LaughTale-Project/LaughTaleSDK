@@ -246,6 +246,6 @@ Implémenté dans la crate ltsdk:
 - `player.characterChanged` -> SDK TS `player.onCharacterChanged(...)`
 - `game.tick` -> SDK TS `game.onTick(...)`
 
-Validation actuelle: cargo test --manifest-path C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK-2.0\Cargo.toml.
+Validation actuelle: cargo test.
 
 
