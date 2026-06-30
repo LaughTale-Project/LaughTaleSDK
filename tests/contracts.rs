@@ -609,6 +609,65 @@ fn runtime_loads_legacy_zip_rdb_mods_as_generated_scripts() {
 }
 
 #[test]
+fn runtime_loads_zip_project_mods_with_cached_payload_roots() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    let zip_path = mods_root.join("linlin_project.zip");
+    write_zip(
+        &zip_path,
+        &[
+            (
+                "mod.toml",
+                br#"id = "linlin_project"
+entry = "main.ts"
+"#,
+            ),
+            (
+                "main.ts",
+                br#"
+const replacement = rdb.replace({
+  target: "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+  payload: "linlin_hair.g1t",
+});
+export function bootStatus() {
+  return `${replacement.accepted}:${replacement.payloadSize}`;
+}
+"#,
+            ),
+            ("assets/linlin_hair.g1t", &[9, 8, 7, 6][..]),
+        ],
+    );
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    let snapshots = runtime
+        .load_mods_from_root(temp.path())
+        .expect("load zipped project mod");
+    let status = runtime
+        .vm()
+        .call_function("linlin_project", "bootStatus", Vec::new())
+        .expect("call zipped project status");
+
+    assert_eq!(snapshots.len(), 1);
+    assert_eq!(snapshots[0].id, "linlin_project");
+    assert_eq!(status, json!("true:4"));
+    assert!(
+        game::context()
+            .payload_roots
+            .iter()
+            .any(|root| root.ends_with("linlin_project")),
+        "zipped project payload root should point at discovery cache"
+    );
+    runtime.shutdown().expect("shutdown runtime");
+}
+#[test]
 fn load_mods_from_root_restores_payload_roots_after_script_failure() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
