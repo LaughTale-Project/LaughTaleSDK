@@ -181,6 +181,66 @@ fn rdb_replace_accepts_known_target_and_payload() {
 }
 
 #[test]
+fn rdb_replace_rejects_payloads_that_escape_mods_root() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let output = RdbReplace::call(
+        serde_json::from_value(json!({
+            "target": "MPR_Bound_Character_MPLC012Newgate_hair_kidsalb.g1t",
+            "payload": "../hair.g1t"
+        }))
+        .unwrap(),
+    )
+    .expect("reject escaping rdb payload");
+
+    assert!(!output.accepted);
+    assert_eq!(
+        output.reason.as_deref(),
+        Some("payload must not escape mods/")
+    );
+    assert_eq!(rdb::replacement_count(), 0);
+}
+
+#[test]
+fn rdb_replace_rejects_absolute_payloads() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    let absolute_payload = mods_root.join("hair.g1t");
+    std::fs::write(&absolute_payload, [1, 2, 3, 4]).expect("write payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let output = RdbReplace::call(
+        serde_json::from_value(json!({
+            "target": "MPR_Bound_Character_MPLC012Newgate_hair_kidsalb.g1t",
+            "payload": absolute_payload.to_string_lossy().to_string()
+        }))
+        .unwrap(),
+    )
+    .expect("reject absolute rdb payload");
+
+    assert!(!output.accepted);
+    assert_eq!(
+        output.reason.as_deref(),
+        Some("payload must be relative to mods/")
+    );
+    assert_eq!(rdb::replacement_count(), 0);
+}
+
+#[test]
 fn costume_replace_resolves_texture_part_to_rdb_target() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
