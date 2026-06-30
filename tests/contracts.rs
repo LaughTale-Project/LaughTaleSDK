@@ -499,6 +499,37 @@ export function bootStatus() {
     runtime.shutdown().expect("shutdown runtime");
 }
 #[test]
+fn runtime_loads_costume_template_with_fake_payloads() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
+    let mods_root = temp.path().join("mods");
+    let mod_dir = mods_root.join("big_mom_costume_patch");
+    let example_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join("typescript")
+        .join("big_mom_costume_patch");
+    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    std::fs::copy(example_dir.join("mod.toml"), mod_dir.join("mod.toml")).expect("copy manifest");
+    std::fs::copy(example_dir.join("main.ts"), mod_dir.join("main.ts")).expect("copy entry");
+    std::fs::write(mod_dir.join("linlin_hair.g1t"), [1, 2, 3, 4]).expect("write hair payload");
+    std::fs::write(mod_dir.join("linlin_skin.g1t"), [5, 6, 7, 8]).expect("write skin payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    let snapshot = runtime
+        .load_mod_dir(&mod_dir)
+        .expect("load costume template");
+
+    assert_eq!(snapshot.id, "big_mom_costume_patch_ltsdk2");
+    assert_eq!(rdb::replacement_count(), 2);
+    runtime.shutdown().expect("shutdown runtime");
+}
+#[test]
 fn load_mod_dir_does_not_add_payload_root_after_script_failure() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
