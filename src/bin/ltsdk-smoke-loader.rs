@@ -5,6 +5,7 @@ use std::error::Error;
 use std::ffi::{CString, c_char, c_void};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use ltsdk::linkdata::Oppw4FileProvider;
@@ -13,6 +14,8 @@ type Initialize = unsafe extern "system" fn(*const LoaderSdkInit) -> i32;
 type IsInitialized = unsafe extern "system" fn() -> i32;
 type Shutdown = unsafe extern "system" fn() -> i32;
 
+static LOADER_LOGS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
 fn main() -> Result<(), Box<dyn Error>> {
     let dist_dir = env::args_os()
         .nth(1)
@@ -20,6 +23,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("dist"));
     verify_package_layout(&dist_dir)?;
     let dll_path = dist_dir.join("plugins").join("sdk").join("sdk.dll");
+    let log_path = dist_dir.join("plugins").join("sdk").join("ltsdk2.log");
+    if log_path.exists() {
+        fs::remove_file(&log_path)?;
+    }
     let game_root = CString::new(dist_dir.to_string_lossy().as_bytes())?;
     let plugin_root = CString::new(
         dist_dir
@@ -47,6 +54,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let init_code = unsafe { initialize(&init) };
     let ready = wait_until_initialized(&is_initialized, Duration::from_secs(10));
     let shutdown_code = unsafe { shutdown() };
+
+    verify_boot_logs(&log_path)?;
 
     if init_code != 0 || !ready || shutdown_code != 0 {
         return Err(format!(
@@ -89,6 +98,34 @@ fn verify_package_layout(dist_dir: &std::path::Path) -> Result<(), Box<dyn Error
     Ok(())
 }
 
+fn verify_boot_logs(log_path: &std::path::Path) -> Result<(), Box<dyn Error>> {
+    let diagnostics = fs::read_to_string(log_path)?;
+    require_text_contains(&diagnostics, "initialize_runtime load mods done")?;
+    require_text_contains(&diagnostics, "whitebeard replace accepted=true entry=80")?;
+
+    let loader_logs = LOADER_LOGS
+        .get_or_init(|| Mutex::new(Vec::new()))
+        .lock()
+        .map_err(|_| "loader log capture lock poisoned")?;
+    require_log_contains(&loader_logs, "LTSDK-2.0 boot scheduled as OPPW4 sdk core")?;
+    Ok(())
+}
+
+fn require_text_contains(text: &str, needle: &str) -> Result<(), Box<dyn Error>> {
+    if text.contains(needle) {
+        Ok(())
+    } else {
+        Err(format!("smoke loader did not observe diagnostics log: {needle}").into())
+    }
+}
+
+fn require_log_contains(logs: &[String], needle: &str) -> Result<(), Box<dyn Error>> {
+    if logs.iter().any(|line| line.contains(needle)) {
+        Ok(())
+    } else {
+        Err(format!("smoke loader did not observe loader callback log: {needle}").into())
+    }
+}
 fn require_file(path: &std::path::Path) -> Result<(), Box<dyn Error>> {
     if path.is_file() {
         Ok(())
@@ -122,8 +159,13 @@ unsafe extern "system" fn loader_log(_context: *mut c_void, message_utf8: *const
     if message_utf8.is_null() {
         return;
     }
-    let message = unsafe { std::ffi::CStr::from_ptr(message_utf8) }.to_string_lossy();
+    let message = unsafe { std::ffi::CStr::from_ptr(message_utf8) }
+        .to_string_lossy()
+        .into_owned();
     println!("[loader] {message}");
+    if let Ok(mut logs) = LOADER_LOGS.get_or_init(|| Mutex::new(Vec::new())).lock() {
+        logs.push(message);
+    }
 }
 
 unsafe extern "system" fn active_character(
