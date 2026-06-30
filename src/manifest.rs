@@ -189,16 +189,55 @@ mod tests {
     }
 
     #[test]
-    fn rejects_entry_escape() {
-        let temp = tempdir().expect("temp dir");
-        fs::write(
-            temp.path().join("mod.toml"),
-            "id = \"bad\"\nentry = \"../evil.ts\"\n",
-        )
-        .expect("write manifest");
+    fn rejects_missing_id() {
+        let error = read_manifest_error("entry = \"main.ts\"\n");
 
-        let error = ModManifest::read_from_dir(temp.path()).expect_err("reject escape");
+        assert!(error.to_string().contains("mod id is missing"));
+    }
+
+    #[test]
+    fn rejects_empty_id() {
+        let error = read_manifest_error("id = \"   \"\nentry = \"main.ts\"\n");
+
+        assert!(error.to_string().contains("mod id is empty"));
+    }
+
+    #[test]
+    fn rejects_missing_entry() {
+        let error = read_manifest_error("id = \"bad\"\n");
+
+        assert!(error.to_string().contains("mod entry is missing"));
+    }
+
+    #[test]
+    fn rejects_empty_entry() {
+        let error = read_manifest_error("id = \"bad\"\nentry = \"\"\n");
+
+        assert!(error.to_string().contains("mod entry is empty"));
+    }
+
+    #[test]
+    fn rejects_absolute_entry() {
+        let absolute = std::env::current_dir()
+            .expect("current dir")
+            .join("evil.ts");
+        let source = format!("id = \"bad\"\nentry = '{}'\n", absolute.display());
+        let error = read_manifest_error(&source);
+
+        assert!(error.to_string().contains("mod entry must be relative"));
+    }
+
+    #[test]
+    fn rejects_entry_escape() {
+        let error = read_manifest_error("id = \"bad\"\nentry = \"../evil.ts\"\n");
 
         assert!(error.to_string().contains("inside the mod directory"));
+    }
+
+    fn read_manifest_error(source: &str) -> ModLoadError {
+        let temp = tempdir().expect("temp dir");
+        fs::write(temp.path().join("mod.toml"), source).expect("write manifest");
+
+        ModManifest::read_from_dir(temp.path()).expect_err("manifest must be invalid")
     }
 }
