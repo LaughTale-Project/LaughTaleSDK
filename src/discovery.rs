@@ -956,6 +956,7 @@ mod tests {
         assert_zip_entry_eq(&zip_path, "readme.txt", b"keep me");
         assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_manual.ts");
         assert_no_repacked_zip_cache(temp.path(), "legacy.ltsdk.zip");
+        assert_no_zip_files_in_discovery_cache(temp.path());
     }
     #[test]
     fn discovery_unpacks_zip_and_rewrites_original_with_generated_ts() {
@@ -983,6 +984,7 @@ mod tests {
         );
         assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_legacy.ts");
         assert_no_repacked_zip_cache(temp.path(), "legacy.ltsdk.zip");
+        assert_no_zip_files_in_discovery_cache(temp.path());
 
         let first_modified = zip_path
             .metadata()
@@ -1012,6 +1014,19 @@ mod tests {
             "discovery must rewrite the original zip, not cache {}",
             cached_zip.display()
         );
+    }
+
+    fn assert_no_zip_files_in_discovery_cache(root: &Path) {
+        let cache_root = root.join("cache").join("discovery");
+        for path in collect_files(&cache_root) {
+            assert!(
+                !path
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("zip")),
+                "discovery cache must not keep zip archives: {}",
+                path.display()
+            );
+        }
     }
 
     fn assert_zip_contains(path: &Path, expected: &str) {
