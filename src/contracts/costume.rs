@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::contracts::rdb::{RdbReplaceOutput, replace_rdb_target};
+use crate::contracts::rdb::{RdbReplaceOutput, replace_rdb_target, validate_rdb_target};
 use crate::data::{CostumeInfo, find_character};
 use serde::{Deserialize, Serialize};
 use ts_embed_vm::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
@@ -116,6 +116,18 @@ impl HostFunction for CostumeReplace {
                 input.slot,
                 "no model, texture, or file replacement requested",
             ));
+        }
+
+        for (target, payload) in &planned {
+            if let Err(output) = validate_rdb_target("ltsdk2.costume", target, payload) {
+                return Ok(CostumeReplaceOutput {
+                    accepted: false,
+                    character_id: character.id,
+                    slot: input.slot,
+                    replacements: Vec::new(),
+                    reason: output.reason,
+                });
+            }
         }
 
         let mut replacements = Vec::with_capacity(planned.len());

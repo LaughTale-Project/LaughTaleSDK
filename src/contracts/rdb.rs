@@ -109,3 +109,46 @@ pub(crate) fn replace_rdb_target(
         }
     }
 }
+
+pub(crate) fn validate_rdb_target(
+    plugin_id: &str,
+    target: &str,
+    payload: &str,
+) -> Result<(), RdbReplaceOutput> {
+    let payload_path = match game::resolve_mod_payload(payload) {
+        Ok(path) => path,
+        Err(reason) => {
+            diagnostics::write_log(format!(
+                "rdb.replace rejected target={} payload={} reason={reason}",
+                target, payload
+            ));
+            return Err(RdbReplaceOutput {
+                accepted: false,
+                target: target.to_string(),
+                payload: payload.to_string(),
+                target_hash: None,
+                payload_size: None,
+                patch_count: None,
+                reason: Some(reason),
+            });
+        }
+    };
+
+    if let Err(reason) = rdb::validate_file_replacement(plugin_id, target, &payload_path) {
+        diagnostics::write_log(format!(
+            "rdb.replace rejected target={} payload={} reason={reason}",
+            target, payload
+        ));
+        return Err(RdbReplaceOutput {
+            accepted: false,
+            target: target.to_string(),
+            payload: payload.to_string(),
+            target_hash: None,
+            payload_size: None,
+            patch_count: None,
+            reason: Some(reason),
+        });
+    }
+
+    Ok(())
+}

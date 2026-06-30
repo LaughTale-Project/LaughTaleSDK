@@ -252,6 +252,48 @@ fn costume_replace_accepts_exact_file_escape_hatch() {
 }
 
 #[test]
+fn costume_replace_rejects_invalid_batch_without_partial_rdb_replacements() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    std::fs::write(mods_root.join("linlin_hair.g1t"), [9, 8, 7, 6]).expect("write payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let output = CostumeReplace::call(
+        serde_json::from_value(json!({
+            "characterId": "big_mom",
+            "slot": "default",
+            "textures": [
+                {
+                    "part": "hair",
+                    "usage": "albedo",
+                    "payload": "linlin_hair.g1t"
+                }
+            ],
+            "files": {
+                "MPR_Bound_Character_MPLC046Linlin_skin_kidss4m.g1t": "missing.g1t"
+            }
+        }))
+        .unwrap(),
+    )
+    .expect("reject invalid costume batch");
+
+    assert!(!output.accepted);
+    assert!(output.replacements.is_empty());
+    assert!(
+        output
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("payload not found"))
+    );
+    assert_eq!(rdb::replacement_count(), 0);
+}
+#[test]
 fn moveset_replace_returns_planned_linkdata_target() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
