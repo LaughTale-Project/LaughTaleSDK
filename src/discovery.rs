@@ -91,14 +91,19 @@ impl ModDiscovery {
         output: &mut DiscoveryOutput,
     ) -> Result<(), DiscoveryError> {
         for zip_path in collect_zip_paths(mods_root) {
-            let unpacked_root = self.unpack_zip_mod(&zip_path)?;
+            let unpacked_root = self.unpack_zip_mod_from_root(mods_root, &zip_path)?;
             output.payload_roots.push(unpacked_root.clone());
             if unpacked_root.join("mod.toml").is_file() {
                 output.mods.push(project_from_manifest(&unpacked_root)?);
             } else if let Some(script) = legacy::build_legacy_script(&unpacked_root, &unpacked_root)
                 .map_err(DiscoveryError::LegacyScript)?
             {
-                self.repack_zip_with_generated_ts(&zip_path, &script.id, &script.source)?;
+                self.repack_zip_with_generated_ts_from_root(
+                    mods_root,
+                    &zip_path,
+                    &script.id,
+                    &script.source,
+                )?;
                 output.mods.push(DiscoveredMod::GeneratedScript {
                     id: script.id,
                     source: script.source,
@@ -109,7 +114,16 @@ impl ModDiscovery {
     }
 
     pub fn unpack_zip_mod(&self, zip_path: &Path) -> Result<PathBuf, DiscoveryError> {
-        let package_root = self.zip_package_root(zip_path);
+        let mods_root = mod_scan_root(&self.root);
+        self.unpack_zip_mod_from_root(&mods_root, zip_path)
+    }
+
+    fn unpack_zip_mod_from_root(
+        &self,
+        mods_root: &Path,
+        zip_path: &Path,
+    ) -> Result<PathBuf, DiscoveryError> {
+        let package_root = self.zip_package_root(mods_root, zip_path);
         if package_root.exists() {
             fs::remove_dir_all(&package_root).map_err(DiscoveryError::Io)?;
         }
@@ -124,7 +138,18 @@ impl ModDiscovery {
         script_id: &str,
         source: &str,
     ) -> Result<PathBuf, DiscoveryError> {
-        let package_root = self.zip_package_root(zip_path);
+        let mods_root = mod_scan_root(&self.root);
+        self.repack_zip_with_generated_ts_from_root(&mods_root, zip_path, script_id, source)
+    }
+
+    fn repack_zip_with_generated_ts_from_root(
+        &self,
+        mods_root: &Path,
+        zip_path: &Path,
+        script_id: &str,
+        source: &str,
+    ) -> Result<PathBuf, DiscoveryError> {
+        let package_root = self.zip_package_root(mods_root, zip_path);
         fs::create_dir_all(&package_root).map_err(DiscoveryError::Io)?;
         let generated_name = generated_ts_zip_name(script_id);
         if zip_entry_text_matches(zip_path, &generated_name, source)? {
@@ -139,8 +164,8 @@ impl ModDiscovery {
         Ok(zip_path.to_path_buf())
     }
 
-    fn zip_package_root(&self, zip_path: &Path) -> PathBuf {
-        self.cache_dir.join(zip_package_stem(zip_path))
+    fn zip_package_root(&self, mods_root: &Path, zip_path: &Path) -> PathBuf {
+        self.cache_dir.join(zip_package_key(mods_root, zip_path))
     }
 }
 
@@ -216,6 +241,36 @@ fn zip_package_stem(zip_path: &Path) -> String {
             .and_then(|stem| stem.to_str())
             .unwrap_or("mod_zip"),
     )
+}
+
+fn zip_package_key(mods_root: &Path, zip_path: &Path) -> String {
+    let relative = zip_path.strip_prefix(mods_root).unwrap_or(zip_path);
+    let mut parts = relative
+        .components()
+        .filter_map(|component| match component {
+            Component::Normal(value) => value.to_str().map(ToOwned::to_owned),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    if let Some(last) = parts.last_mut() {
+        if let Some(stem) = Path::new(last).file_stem().and_then(|stem| stem.to_str()) {
+            *last = stem.to_string();
+        }
+    }
+
+    let key = parts
+        .into_iter()
+        .map(|part| sanitize_file_name(&part))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("__");
+
+    if key.is_empty() {
+        zip_package_stem(zip_path)
+    } else {
+        key
+    }
 }
 
 fn mod_scan_root(root: &Path) -> PathBuf {
@@ -555,6 +610,56 @@ mod tests {
         assert!(!temp.path().join("escape.txt").exists());
     }
 
+    #[test]
+    fn discovery_keeps_same_named_zips_in_separate_cache_roots() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(mods.join("a")).expect("mods a dir");
+        fs::create_dir_all(mods.join("b")).expect("mods b dir");
+        let first_zip = mods.join("a").join("skin.zip");
+        let second_zip = mods.join("b").join("skin.zip");
+        write_zip(
+            &first_zip,
+            &[(
+                "CharacterEditor/MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+                b"linlin".as_slice(),
+            )],
+        );
+        write_zip(
+            &second_zip,
+            &[(
+                "CharacterEditor/MPR_Bound_Character_MPLC012Newgate_hair_kidsalb.g1t",
+                b"newgate".as_slice(),
+            )],
+        );
+
+        let output = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .discover()
+            .expect("discover");
+
+        assert_eq!(
+            output
+                .mods
+                .iter()
+                .map(DiscoveredMod::id)
+                .collect::<Vec<_>>(),
+            vec!["legacy_a__skin", "legacy_b__skin"]
+        );
+        assert!(
+            output
+                .payload_roots
+                .iter()
+                .any(|root| root.ends_with("a__skin"))
+        );
+        assert!(
+            output
+                .payload_roots
+                .iter()
+                .any(|root| root.ends_with("b__skin"))
+        );
+        assert_zip_contains(&first_zip, ".ltsdk-generated/legacy_a__skin.ts");
+        assert_zip_contains(&second_zip, ".ltsdk-generated/legacy_b__skin.ts");
+    }
     #[test]
     fn discovery_unpacks_zip_and_rewrites_original_with_generated_ts() {
         let temp = tempdir().expect("temp dir");
