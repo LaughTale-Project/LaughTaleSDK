@@ -566,6 +566,42 @@ fn runtime_loads_legacy_zip_rdb_mods_as_generated_scripts() {
 }
 
 #[test]
+fn load_mods_from_root_restores_payload_roots_after_script_failure() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let sentinel = temp.path().join("sentinel_payload_root");
+    std::fs::create_dir_all(&sentinel).expect("create sentinel root");
+    let mod_dir = temp.path().join("mods").join("broken_mod");
+    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    std::fs::write(
+        mod_dir.join("mod.toml"),
+        r#"id = "broken_mod"
+entry = "main.ts"
+"#,
+    )
+    .expect("write mod manifest");
+    std::fs::write(mod_dir.join("main.ts"), "export function broken( {\n")
+        .expect("write broken entry");
+    game::set_context(GameContext {
+        mods_root: Some(temp.path().join("mods")),
+        payload_roots: vec![sentinel.clone()],
+        ..GameContext::default()
+    });
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    let error = runtime
+        .load_mods_from_root(temp.path())
+        .expect_err("broken discovered mod must fail");
+
+    assert!(matches!(
+        error,
+        ltsdk::manifest::ModLoadError::LoadScript(_)
+    ));
+    assert_eq!(game::context().payload_roots, vec![sentinel]);
+    runtime.shutdown().expect("shutdown runtime");
+}
+#[test]
 fn runtime_loads_all_mods_from_root_mods_directory() {
     let _guard = test_lock();
     game::set_context(GameContext::default());

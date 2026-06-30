@@ -80,30 +80,32 @@ impl LtsdkRuntime {
         let discovered = ModDiscovery::new(root.as_ref(), self.discovery_cache_dir.clone())
             .discover()
             .map_err(|error| ModLoadError::Discovery(Box::new(error)))?;
-        let mut context = game::context();
-        context
+        let previous_context = game::context();
+        let mut loading_context = previous_context.clone();
+        loading_context
             .payload_roots
             .extend(discovered.payload_roots.clone());
-        context.payload_roots.sort();
-        context.payload_roots.dedup();
-        game::set_context(context);
+        loading_context.payload_roots.sort();
+        loading_context.payload_roots.dedup();
+        game::set_context(loading_context);
 
         let mut snapshots = Vec::new();
         for discovered_mod in discovered.mods {
-            match discovered_mod {
-                DiscoveredMod::Project { id, entry, .. } => {
-                    snapshots.push(
-                        self.vm
-                            .load_script_project(id, entry)
-                            .map_err(ModLoadError::LoadScript)?,
-                    );
-                }
-                DiscoveredMod::GeneratedScript { id, source } => {
-                    snapshots.push(
-                        self.vm
-                            .load_script(id, source)
-                            .map_err(ModLoadError::LoadScript)?,
-                    );
+            let snapshot = match discovered_mod {
+                DiscoveredMod::Project { id, entry, .. } => self
+                    .vm
+                    .load_script_project(id, entry)
+                    .map_err(ModLoadError::LoadScript),
+                DiscoveredMod::GeneratedScript { id, source } => self
+                    .vm
+                    .load_script(id, source)
+                    .map_err(ModLoadError::LoadScript),
+            };
+            match snapshot {
+                Ok(snapshot) => snapshots.push(snapshot),
+                Err(error) => {
+                    game::set_context(previous_context);
+                    return Err(error);
                 }
             }
         }
