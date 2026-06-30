@@ -121,7 +121,7 @@ costume.replace({
 });
 ```
 
-Les anciens mods loose sans `mod.toml` peuvent aussi etre charges: discovery genere un script interne qui appelle `rdb.replace` pour les fichiers connus. Les `.zip` sont traites par discovery aussi: ils sont depack dans le cache temporaire, un TS legacy peut etre genere, puis le `.zip` original est repack avec ce TS. `rdb` ne lit pas les zips directement.
+Les anciens mods loose sans `mod.toml` peuvent aussi etre charges: discovery genere un script interne qui appelle `rdb.replace` pour les fichiers connus. Les `.zip` sont traites par discovery aussi: ils sont depack dans le cache temporaire, un TS legacy peut etre genere, puis le `.zip` original est repack avec ce TS. Si le TS genere est deja present et identique, discovery ne reecrit pas le zip. `rdb` ne lit pas les zips directement.
 
 ## Lire le joueur courant
 
