@@ -59,14 +59,15 @@ Les anciens dossiers `oppw4-sdk` et `LTSDK` restent des sources d'information, p
 
 LTSDK-2.0 expose maintenant un début de shell `sdk.dll` minimal:
 
-- `ltsdk_core_initialize(init)` initialise un `LtsdkRuntime` global et charge automatiquement les mods trouvés sous `plugin_root/mods/<mod_id>/mod.toml`.
+- `ltsdk_core_initialize(init)` initialise un `LtsdkRuntime` global et charge automatiquement les mods trouvés sous `plugin_root/mods/<mod_id>/mod.toml` ou dans des `.zip` placés sous `plugin_root/mods/`.
 - `ltsdk_core_load_mod_dir(path)` reste disponible pour charger explicitement un dossier de mod; il lit `mod.toml`, résout `entry`, puis charge le projet TypeScript avec `TsVm::load_script_project`.
 - `ltsdk_core_shutdown()` arrête la VM.
 
-Ce boot est testé hors jeu avec un dossier de mod réel: `mod.toml` + `main.ts`. Le test prouve la boucle suivante:
+Ce boot est testé hors jeu avec un dossier de mod réel et avec un `.zip` projet: `mod.toml` + `main.ts` + payload. Les tests prouvent les boucles suivantes:
 
 ```text
 plugin_root/mods/<mod_id>/mod.toml -> main.ts -> TsVm -> character.find/moveset.replace -> ctx.on("player.characterChanged")
+plugin_root/mods/<mod>.zip -> cache discovery -> main.ts -> rdb.replace -> payload du zip
 ```
 
 Ce qui n'est pas encore branché: hooks mémoire génériques et données runtime complètes pour tous les domaines. `player.current`, `player.characterChanged`, `game.tick` et le patch LINKDATA via `moveset.replace` ont maintenant une première intégration légère.

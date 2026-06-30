@@ -14,7 +14,7 @@ Validation observee:
 
 - `plugins/sdk/sdk.dll` est charge par le jeu.
 - LTSDK-2.0 initialise `ts-vm-embed` sans bloquer le boot.
-- Les mods sont lus depuis `mods/<mod_id>/mod.toml`.
+- Les mods sont lus depuis `mods/<mod_id>/mod.toml`, et les `.zip` sous `mods/` sont depackes par discovery dans le cache.
 - Le script TypeScript `whitebeard_moveset` est execute.
 - `character.find("whitebeard")` et `character.find({ id: "whitebeard" })` resolvent vers `newgate`.
 - `moveset.replace(...)` enregistre un remplacement pour `LINKDATA_A.BIN`, entree `80`.
@@ -92,7 +92,7 @@ La verticale RDB/costume est maintenant branchee et testee hors jeu:
 - `costume.replace` resolve les costumes depuis `oppw4-data/costumes.generated.json`;
 - les mods legacy sans `mod.toml` sont convertis en script TS qui appelle `rdb.replace`.
 
-Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip`, genere le TS legacy, repack le `.zip` original avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. Le repack preserve les entrees existantes, remplace les TS generes invalides/non UTF-8, et reste idempotent: si le TS genere existe deja dans le zip avec le meme contenu, le zip n'est pas reecrit. Les API publiques zip acceptent aussi les chemins relatifs a `mods/` et rejettent les chemins qui sortent de ce root. `rdb` ne connait pas les zips; il reste execute via le TS genere ou ecrit par le moddeur.
+Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip`, expose les dossiers depackes comme payload roots, genere le TS legacy quand un zip n'a pas de `mod.toml`, repack le `.zip` original avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. Les zips projet avec `mod.toml` sont charges depuis le cache discovery et leurs payloads sont resolus depuis ce meme cache. Le repack legacy preserve les entrees existantes, remplace les TS generes invalides/non UTF-8, et reste idempotent: si le TS genere existe deja dans le zip avec le meme contenu, le zip n'est pas reecrit. Les API publiques zip acceptent aussi les chemins relatifs a `mods/` et rejettent les chemins qui sortent de ce root. `rdb` ne connait pas les zips; il reste execute via le TS genere ou ecrit par le moddeur.
 
 Ce qu'il manque pour dire que la partie costume est prouvee en jeu: un vrai mod costume/legacy `.g1t` a lancer dans OPPW4. On n'a pas fabrique de faux payload pour eviter un test dangereux.
 
@@ -119,7 +119,7 @@ Les cinq priorites de cette note ont maintenant une premiere implementation prop
 
 4. Usage modder minimal
    - documente dans `docs/08-modder-quickstart.md`;
-   - couvre `mods/<id>`, `mod.toml`, `character.find`, `character.list`, `moveset.replace`, callbacks et logs.
+   - couvre `mods/<id>`, `.zip` projet, `mod.toml`, `character.find`, `character.list`, `moveset.replace`, callbacks et logs.
 
 5. Integration loader simple
    - garde `plugins/sdk/sdk.dll`;

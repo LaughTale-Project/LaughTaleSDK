@@ -18,7 +18,7 @@ OPPW4/
       payload.bin
 ```
 
-Le SDK charge les mods depuis `OPPW4/mods/<id>/mod.toml`.
+Le SDK charge les mods depuis `OPPW4/mods/<id>/mod.toml`. Un mod projet peut aussi etre distribue en `.zip` sous `OPPW4/mods/`: discovery le depack dans le cache et charge son `mod.toml` depuis ce dossier cache.
 
 ## mod.toml
 
@@ -74,7 +74,7 @@ if (whitebeard?.moveset) {
 }
 ```
 
-`payload` doit rester relatif aux roots de payload decouverts (`mods/`, dossier du mod, cache zip legacy). Les chemins absolus et les chemins avec `..` sont rejetes. Si un nom court comme `hair.g1t` existe dans plusieurs mods, LTSDK refuse l'ambiguite: utiliser un chemin plus precis.
+`payload` doit rester relatif aux roots de payload decouverts (`mods/`, dossier du mod, cache zip projet/legacy). Les chemins absolus et les chemins avec `..` sont rejetes. Si un nom court comme `hair.g1t` existe dans plusieurs mods, LTSDK refuse l'ambiguite: utiliser un chemin plus precis.
 
 ## Remplacer un fichier RDB exact
 
@@ -121,7 +121,7 @@ costume.replace({
 });
 ```
 
-Les anciens mods loose sans `mod.toml` peuvent aussi etre charges: discovery genere un script interne qui appelle `rdb.replace` pour les fichiers connus. Les `.zip` sont traites par discovery aussi: ils sont depack dans le cache temporaire, un TS legacy peut etre genere, puis le `.zip` original est repack avec ce TS. Discovery ne produit pas de copie `.ltsdk.zip` durable dans le cache: le cache garde seulement le dossier depacke necessaire au chargement. Si le TS genere est deja present et identique, discovery ne reecrit pas le zip; s'il est invalide ou obsolete, il est remplace en preservant les autres fichiers du zip. `rdb` ne lit pas les zips directement.
+Les anciens mods loose sans `mod.toml` peuvent aussi etre charges: discovery genere un script interne qui appelle `rdb.replace` pour les fichiers connus. Les `.zip` sont traites par discovery aussi. Si le zip contient un `mod.toml`, il est depack dans le cache puis charge comme projet TS normal; ses payloads sont resolus depuis ce cache. Si le zip est legacy, un TS legacy peut etre genere, puis le `.zip` original est repack avec ce TS. Discovery ne produit pas de copie `.ltsdk.zip` durable dans le cache: le cache garde seulement le dossier depacke necessaire au chargement. Si le TS genere est deja present et identique, discovery ne reecrit pas le zip; s'il est invalide ou obsolete, il est remplace en preservant les autres fichiers du zip. `rdb` ne lit pas les zips directement.
 
 ## Lire le joueur courant
 

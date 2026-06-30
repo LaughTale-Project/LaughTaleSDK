@@ -39,7 +39,8 @@ Responsabilités:
 - configurer cache, validation et options runtime
 - enregistrer tous les contrats LTSDK dans le registry
 - écrire les fichiers SDK générés
-- découvrir `mods/<mod_id>/mod.toml` sous `plugin_root`
+- découvrir `mods/<mod_id>/mod.toml` et les `.zip` sous `plugin_root/mods/`
+- depack les `.zip` dans le cache discovery
 - charger les scripts/mods validés depuis `mod.toml`
 
 Il dépend de `ts-vm-embed`.
