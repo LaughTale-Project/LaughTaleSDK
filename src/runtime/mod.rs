@@ -62,19 +62,24 @@ impl LtsdkRuntime {
         let manifest = ModManifest::read_from_dir(mod_dir)?;
         let entry_path = manifest.entry_path(mod_dir);
         let id = manifest.id;
-        let snapshot = self
+        let previous_context = game::context();
+        let mut loading_context = previous_context.clone();
+        loading_context.payload_roots.push(mod_dir.to_path_buf());
+        loading_context.payload_roots.sort();
+        loading_context.payload_roots.dedup();
+        game::set_context(loading_context);
+
+        match self
             .vm
             .load_script_project(id.clone(), entry_path)
-            .map_err(|source| ModLoadError::LoadScript {
-                id: id.clone(),
-                source,
-            })?;
-        let mut context = game::context();
-        context.payload_roots.push(mod_dir.to_path_buf());
-        context.payload_roots.sort();
-        context.payload_roots.dedup();
-        game::set_context(context);
-        Ok(snapshot)
+            .map_err(|source| ModLoadError::LoadScript { id, source })
+        {
+            Ok(snapshot) => Ok(snapshot),
+            Err(error) => {
+                game::set_context(previous_context);
+                Err(error)
+            }
+        }
     }
 
     pub fn load_mods_from_root(

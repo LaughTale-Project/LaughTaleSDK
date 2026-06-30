@@ -451,6 +451,54 @@ export function bootStatus() {
 }
 
 #[test]
+fn load_mod_dir_exposes_mod_payload_root_while_script_loads() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
+    let mods_root = temp.path().join("mods");
+    let mod_dir = temp.path().join("external_mod");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    std::fs::write(
+        mod_dir.join("mod.toml"),
+        r#"id = "external_payload"
+entry = "main.ts"
+"#,
+    )
+    .expect("write mod manifest");
+    std::fs::write(mod_dir.join("hair.g1t"), [4, 3, 2, 1]).expect("write payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+    std::fs::write(
+        mod_dir.join("main.ts"),
+        r#"
+const replacement = rdb.replace({
+  target: "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+  payload: "hair.g1t",
+});
+export function bootStatus() {
+  return `${replacement.accepted}:${replacement.payloadSize}`;
+}
+"#,
+    )
+    .expect("write mod entry");
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    let snapshot = runtime.load_mod_dir(&mod_dir).expect("load mod dir");
+    let status = runtime
+        .vm()
+        .call_function("external_payload", "bootStatus", Vec::new())
+        .expect("call boot status");
+
+    assert_eq!(snapshot.id, "external_payload");
+    assert_eq!(status, json!("true:4"));
+    assert!(game::context().payload_roots.contains(&mod_dir));
+    runtime.shutdown().expect("shutdown runtime");
+}
+#[test]
 fn load_mod_dir_does_not_add_payload_root_after_script_failure() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
