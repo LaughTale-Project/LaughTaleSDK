@@ -74,7 +74,7 @@ if (whitebeard?.moveset) {
 }
 ```
 
-`payload` doit rester relatif a `mods/`. Les chemins absolus et les chemins avec `..` sont rejetes.
+`payload` doit rester relatif aux roots de payload decouverts (`mods/`, dossier du mod, cache zip legacy). Les chemins absolus et les chemins avec `..` sont rejetes. Si un nom court comme `hair.g1t` existe dans plusieurs mods, LTSDK refuse l'ambiguite: utiliser un chemin plus precis.
 
 ## Remplacer un fichier RDB exact
 
@@ -87,7 +87,7 @@ rdb.replace({
 });
 ```
 
-`target` doit etre un nom de fichier connu du catalogue RDB. `payload` reste relatif au dossier du mod.
+`target` doit etre un nom de fichier connu du catalogue RDB. `payload` reste relatif aux roots de payload decouverts; utiliser un chemin plus precis si plusieurs mods contiennent le meme nom de fichier.
 
 ## Remplacer un costume
 

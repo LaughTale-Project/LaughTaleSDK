@@ -61,6 +61,11 @@ impl LtsdkRuntime {
         let mod_dir = mod_dir.as_ref();
         let manifest = ModManifest::read_from_dir(mod_dir)?;
         let entry_path = manifest.entry_path(mod_dir);
+        let mut context = game::context();
+        context.payload_roots.push(mod_dir.to_path_buf());
+        context.payload_roots.sort();
+        context.payload_roots.dedup();
+        game::set_context(context);
         self.vm
             .load_script_project(manifest.id, entry_path)
             .map_err(ModLoadError::LoadScript)

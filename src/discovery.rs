@@ -72,10 +72,12 @@ impl ModDiscovery {
                 continue;
             }
             if path.join("mod.toml").is_file() {
+                output.payload_roots.push(path.clone());
                 output.mods.push(project_from_manifest(&path)?);
             } else if let Some(script) = legacy::build_legacy_script(mods_root, &path)
                 .map_err(DiscoveryError::LegacyScript)?
             {
+                output.payload_roots.push(path.clone());
                 output.mods.push(DiscoveredMod::GeneratedScript {
                     id: script.id,
                     source: script.source,

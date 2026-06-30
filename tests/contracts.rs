@@ -260,6 +260,30 @@ fn moveset_replace_returns_planned_linkdata_target() {
 }
 
 #[test]
+fn resolve_mod_payload_rejects_ambiguous_basename_matches() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
+    let first_mod = mods_root.join("first_mod");
+    let second_mod = mods_root.join("second_mod");
+    std::fs::create_dir_all(&first_mod).expect("create first mod");
+    std::fs::create_dir_all(&second_mod).expect("create second mod");
+    std::fs::write(first_mod.join("hair.g1t"), [1, 2, 3]).expect("write first payload");
+    std::fs::write(second_mod.join("hair.g1t"), [4, 5, 6]).expect("write second payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        payload_roots: vec![first_mod, second_mod],
+        ..GameContext::default()
+    });
+
+    let error = game::resolve_mod_payload("hair.g1t").expect_err("ambiguous payload");
+
+    assert_eq!(
+        error,
+        "payload is ambiguous under discovered payload roots: hair.g1t"
+    );
+}
+#[test]
 fn moveset_replace_rejects_payloads_that_escape_mods_root() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");

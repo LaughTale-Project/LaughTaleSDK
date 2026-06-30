@@ -58,15 +58,20 @@ pub fn resolve_mod_payload(payload: &str) -> Result<PathBuf, String> {
         return Err("mods root is not initialized".to_string());
     };
 
-    let mut roots = Vec::new();
+    let mut roots = context.payload_roots;
     roots.push(mods_root);
-    roots.extend(context.payload_roots);
+    roots.sort();
+    roots.dedup();
 
-    for root in &roots {
-        let direct = root.join(payload);
-        if direct.is_file() {
-            return Ok(direct);
-        }
+    let mut direct_matches = roots
+        .iter()
+        .map(|root| root.join(payload))
+        .filter(|path| path.is_file())
+        .collect::<Vec<_>>();
+    direct_matches.sort();
+    direct_matches.dedup();
+    if let Some(path) = single_payload_match(payload, direct_matches)? {
+        return Ok(path);
     }
 
     if raw.components().count() > 1 {
@@ -75,6 +80,7 @@ pub fn resolve_mod_payload(payload: &str) -> Result<PathBuf, String> {
         ));
     }
 
+    let mut matches = Vec::new();
     let mut stack = roots;
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -89,10 +95,16 @@ pub fn resolve_mod_payload(payload: &str) -> Result<PathBuf, String> {
                 .and_then(|name| name.to_str())
                 .is_some_and(|name| name.eq_ignore_ascii_case(payload))
             {
-                diagnostics::write_log(format!("resolved payload {payload} to {}", path.display()));
-                return Ok(path);
+                matches.push(path);
             }
         }
+    }
+    matches.sort();
+    matches.dedup();
+
+    if let Some(path) = single_payload_match(payload, matches)? {
+        diagnostics::write_log(format!("resolved payload {payload} to {}", path.display()));
+        return Ok(path);
     }
 
     Err(format!(
@@ -100,6 +112,15 @@ pub fn resolve_mod_payload(payload: &str) -> Result<PathBuf, String> {
     ))
 }
 
+fn single_payload_match(payload: &str, matches: Vec<PathBuf>) -> Result<Option<PathBuf>, String> {
+    match matches.as_slice() {
+        [] => Ok(None),
+        [path] => Ok(Some(path.clone())),
+        _ => Err(format!(
+            "payload is ambiguous under discovered payload roots: {payload}"
+        )),
+    }
+}
 #[must_use]
 pub fn active_character() -> Option<Oppw4ActiveCharacter> {
     let context = context();
