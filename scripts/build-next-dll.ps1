@@ -28,6 +28,21 @@ function Invoke-Step {
     }
 }
 
+function Clear-InstalledSdkPackage {
+    param([string]$InstallSdkDir)
+
+    if (-not (Test-Path -LiteralPath $InstallSdkDir -PathType Container)) {
+        return
+    }
+
+    $PreservedNames = @(".ltsdk-cache", "ltsdk2.log")
+    Get-ChildItem -LiteralPath $InstallSdkDir -Force | ForEach-Object {
+        if ($PreservedNames -notcontains $_.Name) {
+            Remove-Item -LiteralPath $_.FullName -Recurse -Force
+        }
+    }
+}
+
 Push-Location $RepoRoot
 try {
     Invoke-Step "generate costume data" {
@@ -56,6 +71,9 @@ try {
         $PackagedSdkDir = Join-Path $DistDir "plugins\sdk"
         $InstallSdkDir = Join-Path $GameRoot "plugins\sdk"
         New-Item -ItemType Directory -Force -Path $InstallSdkDir | Out-Null
+        Invoke-Step "clean installed plugins/sdk package files" {
+            Clear-InstalledSdkPackage $InstallSdkDir
+        }
         Invoke-Step "install plugins/sdk" {
             Copy-Item -Path (Join-Path $PackagedSdkDir "*") -Destination $InstallSdkDir -Recurse -Force
         }
