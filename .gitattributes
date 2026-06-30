@@ -1,0 +1,8 @@
+* text=auto eol=lf
+
+*.bin binary
+*.dll binary
+*.pdb binary
+*.g1t binary
+*.g1m binary
+*.zip binary
