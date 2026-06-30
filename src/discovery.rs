@@ -143,7 +143,8 @@ impl ModDiscovery {
     }
     pub fn unpack_zip_mod(&self, zip_path: &Path) -> Result<PathBuf, DiscoveryError> {
         let mods_root = mod_scan_root(&self.root);
-        self.unpack_zip_mod_from_root(&mods_root, zip_path)
+        let zip_path = resolve_zip_path(&mods_root, zip_path)?;
+        self.unpack_zip_mod_from_root(&mods_root, &zip_path)
     }
 
     fn unpack_zip_mod_from_root(
@@ -167,7 +168,8 @@ impl ModDiscovery {
         source: &str,
     ) -> Result<PathBuf, DiscoveryError> {
         let mods_root = mod_scan_root(&self.root);
-        self.repack_zip_with_generated_ts_from_root(&mods_root, zip_path, script_id, source)
+        let zip_path = resolve_zip_path(&mods_root, zip_path)?;
+        self.repack_zip_with_generated_ts_from_root(&mods_root, &zip_path, script_id, source)
     }
 
     fn repack_zip_with_generated_ts_from_root(
@@ -212,6 +214,7 @@ pub enum DiscoveryError {
     LegacyScript(std::io::Error),
     UnsafeZipEntry(String),
     DuplicateModId(String),
+    UnsafeZipPath(String),
 }
 
 impl std::fmt::Display for DiscoveryError {
@@ -225,6 +228,7 @@ impl std::fmt::Display for DiscoveryError {
             }
             Self::UnsafeZipEntry(entry) => write!(formatter, "unsafe zip entry: {entry}"),
             Self::DuplicateModId(id) => write!(formatter, "duplicate discovered mod id: {id}"),
+            Self::UnsafeZipPath(path) => write!(formatter, "unsafe zip path: {path}"),
         }
     }
 }
@@ -240,6 +244,25 @@ fn reject_duplicate_mod_ids(mods: &[DiscoveredMod]) -> Result<(), DiscoveryError
         }
     }
     Ok(())
+}
+fn resolve_zip_path(mods_root: &Path, zip_path: &Path) -> Result<PathBuf, DiscoveryError> {
+    if zip_path.is_absolute() {
+        return Ok(zip_path.to_path_buf());
+    }
+
+    let mut relative = PathBuf::new();
+    for component in zip_path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::Normal(part) => relative.push(part),
+            _ => {
+                return Err(DiscoveryError::UnsafeZipPath(
+                    zip_path.display().to_string(),
+                ));
+            }
+        }
+    }
+    Ok(mods_root.join(relative))
 }
 fn project_from_manifest(mod_dir: &Path) -> Result<DiscoveredMod, DiscoveryError> {
     let manifest = ModManifest::read_from_dir(mod_dir).map_err(DiscoveryError::Manifest)?;
@@ -597,6 +620,53 @@ mod tests {
 
         assert!(matches!(error, DiscoveryError::DuplicateModId(id) if id == "legacy_same"));
         assert_zip_missing(&zip_path, ".ltsdk-generated/legacy_same.ts");
+    }
+    #[test]
+    fn unpack_zip_mod_accepts_path_relative_to_mods_root() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(&mods).expect("mods dir");
+        let zip_path = mods.join("legacy.zip");
+        write_zip(&zip_path, &[("readme.txt", b"hello".as_slice())]);
+
+        let unpacked = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .unpack_zip_mod(Path::new("legacy.zip"))
+            .expect("unpack relative zip");
+
+        assert_eq!(
+            unpacked,
+            temp.path().join("cache").join("discovery").join("legacy")
+        );
+        assert_eq!(
+            fs::read(unpacked.join("readme.txt")).expect("read unpacked"),
+            b"hello"
+        );
+    }
+    #[test]
+    fn repack_zip_with_generated_ts_accepts_path_relative_to_mods_root() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(&mods).expect("mods dir");
+        let zip_path = mods.join("legacy.zip");
+        write_zip(&zip_path, &[("readme.txt", b"hello".as_slice())]);
+
+        let rewritten = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .repack_zip_with_generated_ts(Path::new("legacy.zip"), "legacy_manual", "export {};")
+            .expect("repack relative zip");
+
+        assert_eq!(rewritten, zip_path);
+        assert_zip_entry_eq(&zip_path, "readme.txt", b"hello");
+        assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_manual.ts");
+    }
+
+    #[test]
+    fn unpack_zip_mod_rejects_relative_paths_that_escape_mods_root() {
+        let temp = tempdir().expect("temp dir");
+        let error = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .unpack_zip_mod(Path::new("../legacy.zip"))
+            .expect_err("relative traversal must fail");
+
+        assert!(matches!(error, DiscoveryError::UnsafeZipPath(path) if path == "../legacy.zip"));
     }
     #[test]
     fn unpack_zip_mod_clears_stale_cached_files() {
