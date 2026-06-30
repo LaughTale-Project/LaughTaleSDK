@@ -86,10 +86,10 @@ Ces fichiers sont produits à la demande par `LtsdkRuntime::write_sdk_files(...)
 LTSDK-2.0 utilisera `ts-vm-embed` comme dépendance locale au début:
 
 ```toml
-ts_embed_vm = { path = "D:/ts-vm-embed", features = ["derive"] }
+ts_embed_vm = { path = "<path-to-ts-vm-embed>", features = ["derive"] }
 ```
 
-Ce choix évite de maintenir un deuxième moteur QuickJS/TypeScript. Toute la logique de VM, compilation TypeScript, registry, callbacks et génération SDK doit rester dans `ts-vm-embed`.
+Tant que `ts-vm-embed` n'est pas publié ou vendorizé, ce chemin reste un réglage local de développement. Ce choix évite de maintenir un deuxième moteur QuickJS/TypeScript. Toute la logique de VM, compilation TypeScript, registry, callbacks et génération SDK doit rester dans `ts-vm-embed`.
 
 ## Modèle de départ
 

@@ -4,10 +4,10 @@ LTSDK-2.0 utilisera `ts-vm-embed` comme moteur de scripting et génération SDK.
 
 ## Dépendance future
 
-Au début, la dépendance sera probablement locale:
+Au début, la dépendance est locale et le chemin doit être adapté à chaque checkout:
 
 ```toml
-ts_embed_vm = { path = "D:/ts-vm-embed", features = ["derive"] }
+ts_embed_vm = { path = "<path-to-ts-vm-embed>", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 ```
 

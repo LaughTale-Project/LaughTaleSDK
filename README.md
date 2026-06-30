@@ -55,6 +55,8 @@ Le projet compile et teste une première verticale: contrats Rust -> registry `t
 
 Les anciens dossiers `oppw4-sdk` et `LTSDK` restent des sources d'information, pas des bases à modifier.
 
+Note dépendance locale: tant que `ts-vm-embed` n'est pas publié ou vendorizé, `Cargo.toml` pointe vers un checkout local. Adapter le `path` de `ts_embed_vm` à votre machine avant de build si nécessaire.
+
 ## Boot actuel
 
 LTSDK-2.0 expose maintenant un début de shell `sdk.dll` minimal:
