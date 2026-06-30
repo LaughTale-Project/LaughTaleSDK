@@ -247,7 +247,12 @@ fn reject_duplicate_mod_ids(mods: &[DiscoveredMod]) -> Result<(), DiscoveryError
 }
 fn resolve_zip_path(mods_root: &Path, zip_path: &Path) -> Result<PathBuf, DiscoveryError> {
     if zip_path.is_absolute() {
-        return Ok(zip_path.to_path_buf());
+        if zip_path.starts_with(mods_root) {
+            return Ok(zip_path.to_path_buf());
+        }
+        return Err(DiscoveryError::UnsafeZipPath(
+            zip_path.display().to_string(),
+        ));
     }
 
     let mut relative = PathBuf::new();
@@ -659,6 +664,22 @@ mod tests {
         assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_manual.ts");
     }
 
+    #[test]
+    fn unpack_zip_mod_rejects_absolute_paths_outside_mods_root() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(&mods).expect("mods dir");
+        let outside_zip = temp.path().join("outside.zip");
+        write_zip(&outside_zip, &[("readme.txt", b"hello".as_slice())]);
+
+        let error = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .unpack_zip_mod(&outside_zip)
+            .expect_err("absolute path outside mods must fail");
+
+        assert!(
+            matches!(error, DiscoveryError::UnsafeZipPath(path) if path == outside_zip.display().to_string())
+        );
+    }
     #[test]
     fn unpack_zip_mod_rejects_relative_paths_that_escape_mods_root() {
         let temp = tempdir().expect("temp dir");
