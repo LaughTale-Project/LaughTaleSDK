@@ -29,7 +29,7 @@ version = "0.1.0"
 entry = "main.ts"
 ```
 
-`entry` est relatif au dossier du mod.
+`entry` est relatif au dossier du mod. `id` doit etre unique parmi les mods decouverts; LTSDK refuse le chargement si deux mods exposent le meme id.
 
 ## Trouver un personnage
 

@@ -1,6 +1,7 @@
 //! Mod discovery owns folders, zip packages, and generated TypeScript scripts.
 
 use std::{
+    collections::BTreeSet,
     fs::{self, File},
     io::{Read, Write},
     path::{Component, Path, PathBuf},
@@ -49,6 +50,7 @@ impl ModDiscovery {
             self.discover_directory_mods(&mods_root, &mut output)?;
             self.discover_zip_mods(&mods_root, &mut output)?;
         }
+        reject_duplicate_mod_ids(&output.mods)?;
         output.mods.sort_by(|left, right| left.id().cmp(right.id()));
         output.payload_roots.sort();
         output.payload_roots.dedup();
@@ -186,6 +188,7 @@ pub enum DiscoveryError {
     Manifest(crate::manifest::ModLoadError),
     LegacyScript(std::io::Error),
     UnsafeZipEntry(String),
+    DuplicateModId(String),
 }
 
 impl std::fmt::Display for DiscoveryError {
@@ -198,12 +201,23 @@ impl std::fmt::Display for DiscoveryError {
                 write!(formatter, "legacy script generation failed: {source}")
             }
             Self::UnsafeZipEntry(entry) => write!(formatter, "unsafe zip entry: {entry}"),
+            Self::DuplicateModId(id) => write!(formatter, "duplicate discovered mod id: {id}"),
         }
     }
 }
 
 impl std::error::Error for DiscoveryError {}
 
+fn reject_duplicate_mod_ids(mods: &[DiscoveredMod]) -> Result<(), DiscoveryError> {
+    let mut seen = BTreeSet::new();
+    for discovered_mod in mods {
+        let id = discovered_mod.id();
+        if !seen.insert(id.to_string()) {
+            return Err(DiscoveryError::DuplicateModId(id.to_string()));
+        }
+    }
+    Ok(())
+}
 fn project_from_manifest(mod_dir: &Path) -> Result<DiscoveredMod, DiscoveryError> {
     let manifest = ModManifest::read_from_dir(mod_dir).map_err(DiscoveryError::Manifest)?;
     let entry = manifest.entry_path(mod_dir);
@@ -507,6 +521,33 @@ mod tests {
         assert!(output.payload_roots.contains(&mods));
     }
 
+    #[test]
+    fn discovery_rejects_duplicate_mod_ids() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        let first = mods.join("first_mod");
+        let second = mods.join("second_mod");
+        fs::create_dir_all(&first).expect("first dir");
+        fs::create_dir_all(&second).expect("second dir");
+        fs::write(
+            first.join("mod.toml"),
+            "id = \"same_mod\"\nentry = \"main.ts\"\n",
+        )
+        .expect("first manifest");
+        fs::write(first.join("main.ts"), "export const ok = true;\n").expect("first ts");
+        fs::write(
+            second.join("mod.toml"),
+            "id = \"same_mod\"\nentry = \"main.ts\"\n",
+        )
+        .expect("second manifest");
+        fs::write(second.join("main.ts"), "export const ok = true;\n").expect("second ts");
+
+        let error = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .discover()
+            .expect_err("duplicate ids must fail discovery");
+
+        assert!(matches!(error, DiscoveryError::DuplicateModId(id) if id == "same_mod"));
+    }
     #[test]
     fn unpack_zip_mod_clears_stale_cached_files() {
         let temp = tempdir().expect("temp dir");
