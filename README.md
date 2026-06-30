@@ -51,7 +51,7 @@ LTSDK-2.0 fournit au-dessus:
 
 Phase actuelle: **première implémentation contract-first validée en jeu**.
 
-Le projet compile et teste une première verticale: contrats Rust -> registry `ts-vm-embed` -> SDK TypeScript généré -> callbacks via `ctx.on(...)`. Il a aussi validé une verticale in-game: mod TypeScript -> `moveset.replace` -> provider LINKDATA -> remplacement visible dans OPPW4.
+Le projet compile et teste une première verticale: contrats Rust -> registry `ts-vm-embed` -> SDK TypeScript généré -> callbacks via `ctx.on(...)`. Il a aussi validé une verticale in-game: mod TypeScript -> `moveset.replace` -> provider LINKDATA -> remplacement visible dans OPPW4. La verticale RDB/costume est testée hors jeu, y compris via le template `examples/typescript/big_mom_costume_patch` avec payloads factices.
 
 Les anciens dossiers `oppw4-sdk` et `LTSDK` restent des sources d'information, pas des bases à modifier.
 
@@ -91,7 +91,7 @@ Tester comme un mini modloader:
 cargo run --manifest-path C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK-2.0\Cargo.toml --bin ltsdk-smoke-loader -- C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK-2.0\dist
 ```
 
-Le package contient:
+Le package contient volontairement seulement le mod de smoke Whitebeard, pas les templates dangereux ou incomplets:
 
 ```text
 dist/
@@ -109,7 +109,7 @@ dist/
       whitebeard_moveset.bin
 ```
 
-Le smoke loader charge `dist/plugins/sdk/sdk.dll`, résout `oppw4_sdk_core_initialize`, passe le root jeu/package comme contexte, puis vérifie que le mod TypeScript démarre.
+Le smoke loader charge `dist/plugins/sdk/sdk.dll`, résout `oppw4_sdk_core_initialize`, passe le root jeu/package comme contexte, puis vérifie que le mod TypeScript démarre, que le log frais contient le remplacement Whitebeard, et que le template costume `big_mom_costume_patch` n'est pas packagé par accident.
 ## Utilisation développeur
 
 Générer le SDK TypeScript depuis les contrats actuels:
