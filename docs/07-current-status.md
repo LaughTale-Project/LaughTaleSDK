@@ -86,6 +86,7 @@ Le contrat le plus prouve en jeu aujourd'hui reste `moveset.replace`, parce qu'i
 La verticale RDB/costume est maintenant branchee et testee hors jeu:
 
 - `rdb.replace` valide les targets avec `name_hash_catalog.txt`;
+- `rdb.replace` refuse directement les payloads absolus ou avec `..`, sans enregistrer de remplacement;
 - le provider `ltsdk2.rdb` est enregistre par le boot FFI;
 - le provider patch les index `.rdb` comme l'ancien patcher (`block + 0x18` size, `block + 0x2c` external flag);
 - le provider ouvre et sert les payloads remplaces via `open_path/read/seek/size`;
@@ -95,7 +96,9 @@ La verticale RDB/costume est maintenant branchee et testee hors jeu:
 - les mods legacy sans `mod.toml` sont convertis en script TS qui appelle `rdb.replace`;
 - `legacyStatus()` compte les remplacements RDB acceptes, pas seulement les fichiers legacy detectes.
 
-Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip`, expose les dossiers depackes comme payload roots, genere le TS legacy quand un zip n'a pas de `mod.toml`, repack le `.zip` original avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. Les zips projet avec `mod.toml` sont charges depuis le cache discovery et leurs payloads sont resolus depuis ce meme cache. Les payload roots restent volontairement disponibles apres le chargement pour les appels de contrats plus tardifs, par exemple depuis une fonction exportee ou un callback. Le repack legacy preserve les entrees existantes, remplace les TS generes invalides/non UTF-8, et reste idempotent: si le TS genere existe deja dans le zip avec le meme contenu, le zip n'est pas reecrit. Les API publiques zip acceptent aussi les chemins relatifs a `mods/` et rejettent les chemins qui sortent de ce root. `rdb` ne connait pas les zips; il reste execute via le TS genere ou ecrit par le moddeur.
+Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip`, expose les dossiers depackes comme payload roots, genere le TS legacy quand un zip n'a pas de `mod.toml`, repack le `.zip` original avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. Les zips projet avec `mod.toml` sont charges depuis le cache discovery et leurs payloads sont resolus depuis ce meme cache. Les payload roots restent volontairement disponibles apres le chargement pour les appels de contrats plus tardifs, par exemple depuis une fonction exportee ou un callback. Le repack legacy preserve les entrees existantes, remplace les TS generes invalides/non UTF-8, et reste idempotent: si le TS genere existe deja dans le zip avec le meme contenu, le zip n'est pas reecrit. Les API publiques zip acceptent aussi les chemins relatifs a `mods/` et rejettent les chemins qui sortent de ce root. Le cache discovery ne garde pas de copie archive du package (`legacy.zip`, `.ltsdk.zip`), mais il conserve les fichiers depackes du mod, y compris un `.zip` si ce fichier est un payload legitime. `rdb` ne connait pas les zips; il reste execute via le TS genere ou ecrit par le moddeur.
+
+Verification locale actuelle: `cargo +nightly-2026-03-06 test` passe avec 44 tests lib et 24 tests contracts.
 
 Ce qu'il manque pour dire que la partie costume est prouvee en jeu: un vrai mod costume/legacy `.g1t` a lancer dans OPPW4. On n'a pas fabrique de faux payload pour eviter un test dangereux.
 
