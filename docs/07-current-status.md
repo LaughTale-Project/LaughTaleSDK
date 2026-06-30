@@ -90,6 +90,7 @@ La verticale RDB/costume est maintenant branchee et testee hors jeu:
 - le provider patch les index `.rdb` comme l'ancien patcher (`block + 0x18` size, `block + 0x2c` external flag);
 - le provider ouvre et sert les payloads remplaces via `open_path/read/seek/size`;
 - `costume.replace` resolve les costumes depuis `oppw4-data/costumes.generated.json`;
+- le template `examples/typescript/big_mom_costume_patch` est execute hors jeu avec payloads factices et enregistre deux remplacements RDB;
 - les mods legacy sans `mod.toml` sont convertis en script TS qui appelle `rdb.replace`.
 
 Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip`, expose les dossiers depackes comme payload roots, genere le TS legacy quand un zip n'a pas de `mod.toml`, repack le `.zip` original avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. Les zips projet avec `mod.toml` sont charges depuis le cache discovery et leurs payloads sont resolus depuis ce meme cache. Le repack legacy preserve les entrees existantes, remplace les TS generes invalides/non UTF-8, et reste idempotent: si le TS genere existe deja dans le zip avec le meme contenu, le zip n'est pas reecrit. Les API publiques zip acceptent aussi les chemins relatifs a `mods/` et rejettent les chemins qui sortent de ce root. `rdb` ne connait pas les zips; il reste execute via le TS genere ou ecrit par le moddeur.
@@ -119,7 +120,7 @@ Les cinq priorites de cette note ont maintenant une premiere implementation prop
 
 4. Usage modder minimal
    - documente dans `docs/08-modder-quickstart.md`;
-   - couvre `mods/<id>`, `.zip` projet, `mod.toml`, `character.find`, `character.list`, `moveset.replace`, callbacks et logs.
+   - couvre `mods/<id>`, `.zip` projet, `mod.toml`, `character.find`, `character.list`, `moveset.replace`, `costume.replace`, `rdb.replace`, callbacks et logs.
 
 5. Integration loader simple
    - garde `plugins/sdk/sdk.dll`;

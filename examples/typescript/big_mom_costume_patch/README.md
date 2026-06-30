@@ -1,6 +1,6 @@
 # Big Mom costume patch example
 
-Template non packagé automatiquement. Il montre les deux formes supportées aujourd'hui:
+Template non packagé automatiquement. Il montre les deux formes supportées aujourd'hui et il est exécuté par un test hors jeu avec des payloads factices:
 
 - `costume.replace(...)` pour laisser LTSDK résoudre une texture depuis `oppw4-data/costumes.generated.json`;
 - `rdb.replace(...)` comme échappatoire exacte quand le mapping costume n'est pas assez précis.
