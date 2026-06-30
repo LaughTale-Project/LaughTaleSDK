@@ -4,7 +4,8 @@ param(
     [string]$Configuration = "release",
     [string]$DistDir,
     [string]$InstallGameRoot,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$SkipSmoke
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,6 +62,12 @@ try {
 
     Invoke-Step "package dist" {
         cargo $Toolchain run --manifest-path Cargo.toml --bin ltsdk-package --$Configuration -- $DistDir
+    }
+
+    if (-not $SkipSmoke) {
+        Invoke-Step "smoke packaged dist" {
+            cargo $Toolchain run --manifest-path Cargo.toml --bin ltsdk-smoke-loader --$Configuration -- $DistDir
+        }
     }
 
     if (-not [string]::IsNullOrWhiteSpace($InstallGameRoot)) {

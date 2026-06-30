@@ -3,6 +3,7 @@ use ltsdk::ffi::{LTSDK_LOADER_SDK_ABI_VERSION, LoaderSdkInit, Oppw4ActiveCharact
 use std::env;
 use std::error::Error;
 use std::ffi::{CString, c_char, c_void};
+use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -17,6 +18,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("dist"));
+    verify_package_layout(&dist_dir)?;
     let dll_path = dist_dir.join("plugins").join("sdk").join("sdk.dll");
     let game_root = CString::new(dist_dir.to_string_lossy().as_bytes())?;
     let plugin_root = CString::new(
@@ -66,6 +68,34 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn verify_package_layout(dist_dir: &std::path::Path) -> Result<(), Box<dyn Error>> {
+    let sdk_dir = dist_dir.join("plugins").join("sdk");
+    require_file(&sdk_dir.join("sdk.dll"))?;
+    require_file(&sdk_dir.join("plugin.toml"))?;
+    require_file(&sdk_dir.join("oppw4-data").join("costumes.generated.json"))?;
+    require_file(&dist_dir.join("generated").join("tsvm.d.ts"))?;
+    require_file(&dist_dir.join("generated").join("tsvm.sdk.ts"))?;
+    require_file(
+        &dist_dir
+            .join("mods")
+            .join("whitebeard_moveset")
+            .join("mod.toml"),
+    )?;
+
+    let manifest = fs::read_to_string(sdk_dir.join("plugin.toml"))?;
+    if !manifest.contains("entry = \"sdk.dll\"") {
+        return Err("plugin.toml must point to sdk.dll".into());
+    }
+    Ok(())
+}
+
+fn require_file(path: &std::path::Path) -> Result<(), Box<dyn Error>> {
+    if path.is_file() {
+        Ok(())
+    } else {
+        Err(format!("missing packaged file: {}", path.display()).into())
+    }
+}
 fn wait_until_initialized(is_initialized: &Symbol<IsInitialized>, timeout: Duration) -> bool {
     let started = Instant::now();
     while started.elapsed() < timeout {
