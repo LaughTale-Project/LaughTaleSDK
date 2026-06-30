@@ -63,7 +63,7 @@ pub struct RdbReplaceReport {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RdbReplacementValidation {
+pub(crate) struct RdbReplacementValidation {
     pub target_name: String,
     pub target_hash: u32,
     pub payload_path: PathBuf,
@@ -132,7 +132,7 @@ pub fn replace_file(
     guard.replace_file(plugin_id, target, payload_path)
 }
 
-pub fn validate_file_replacement(
+pub(crate) fn validate_file_replacement(
     plugin_id: &str,
     target: &str,
     payload_path: &Path,
