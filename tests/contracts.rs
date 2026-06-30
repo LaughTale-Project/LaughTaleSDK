@@ -660,6 +660,42 @@ fn runtime_loads_legacy_loose_rdb_mods_as_generated_scripts() {
     runtime.shutdown().expect("shutdown runtime");
 }
 #[test]
+fn runtime_legacy_status_counts_only_accepted_rdb_replacements() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
+    let mods_root = temp.path().join("mods");
+    let legacy_dir = mods_root.join("empty_legacy").join("CharacterEditor");
+    std::fs::create_dir_all(&legacy_dir).expect("create legacy dir");
+    std::fs::write(
+        legacy_dir.join("MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t"),
+        [],
+    )
+    .expect("write empty legacy target");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    let snapshots = runtime
+        .load_mods_from_root(temp.path())
+        .expect("load legacy mods");
+    let status = runtime
+        .vm()
+        .call_function("legacy_empty_legacy", "legacyStatus", Vec::new())
+        .expect("call legacy status");
+
+    assert_eq!(snapshots.len(), 1);
+    assert_eq!(
+        status,
+        json!({ "id": "legacy_empty_legacy", "replacements": 0 })
+    );
+    assert_eq!(rdb::replacement_count(), 0);
+    runtime.shutdown().expect("shutdown runtime");
+}
+#[test]
 fn runtime_loads_legacy_zip_rdb_mods_as_generated_scripts() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");

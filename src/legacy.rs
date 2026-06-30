@@ -104,12 +104,13 @@ fn render_legacy_script(id: &str, replacements: &[LegacyReplacement]) -> String 
         source.push_str(",\n");
     }
     source.push_str("];\n\n");
+    source.push_str("const replacementResults = [];\n");
     source.push_str("for (const replacement of replacements) {\n");
-    source.push_str("  rdb.replace(replacement);\n");
+    source.push_str("  replacementResults.push(rdb.replace(replacement));\n");
     source.push_str("}\n\n");
     source.push_str("export function legacyStatus() {\n");
     source.push_str(&format!(
-        "  return {{ id: {}, replacements: replacements.length }};\n",
+        "  return {{ id: {}, replacements: replacementResults.filter(result => result.accepted).length }};\n",
         serde_json::to_string(id).expect("script id serializes")
     ));
     source.push_str("}\n");
