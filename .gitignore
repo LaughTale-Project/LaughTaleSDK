@@ -2,4 +2,8 @@
 /generated/
 /dist/
 /dist-release/
-
+/.ltsdk-cache/
+/ltsdk2.log
+/sdk.dll
+/ltsdk.dll
+*.pdb
