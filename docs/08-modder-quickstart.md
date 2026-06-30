@@ -121,6 +121,7 @@ costume.replace({
 });
 ```
 
+Un template plus complet existe dans `examples/typescript/big_mom_costume_patch/`. Il n'est pas packagé par défaut pour éviter d'installer un faux patch costume dans le jeu.
 Les anciens mods loose sans `mod.toml` peuvent aussi etre charges: discovery genere un script interne qui appelle `rdb.replace` pour les fichiers connus. Les `.zip` sont traites par discovery aussi. Si le zip contient un `mod.toml`, il est depack dans le cache puis charge comme projet TS normal; ses payloads sont resolus depuis ce cache. Si le zip est legacy, un TS legacy peut etre genere, puis le `.zip` original est repack avec ce TS. Discovery ne produit pas de copie `.ltsdk.zip` durable dans le cache: le cache garde seulement le dossier depacke necessaire au chargement. Si le TS genere est deja present et identique, discovery ne reecrit pas le zip; s'il est invalide ou obsolete, il est remplace en preservant les autres fichiers du zip. `rdb` ne lit pas les zips directement.
 
 ## Lire le joueur courant
