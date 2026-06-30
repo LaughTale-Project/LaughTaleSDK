@@ -112,10 +112,9 @@ Les données seront durcies au fil des contrats réels.
 
 Le boot hors jeu est maintenant autorisé et implémenté: `ltsdk_core_initialize` peut scanner `plugin_root/mods/<mod_id>/mod.toml` et charger chaque `main.ts` dans `TsVm`.
 
-Cela ne veut pas encore dire que le jeu charge `sdk.dll`. La frontière restante est l'intégration loader/OPPW4 réelle:
+Depuis la première validation en jeu, `plugins/sdk/sdk.dll` est aussi packagé/installé au bon endroit et chargé par OPPW4. La frontière restante n'est plus le chargement de base, mais la validation progressive des contrats domaine en conditions réelles:
 
-- copier/packager `sdk.dll` au bon endroit;
-- vérifier l'appel réel `modloader -> ltsdk_core_initialize`;
-- vérifier que le vrai loader passe le bon `plugin_root` contenant `mods/`;
-- connecter les vrais événements jeu aux callbacks LTSDK.
+- tester `rdb.replace` / `costume.replace` avec un vrai mod costume;
+- vérifier davantage d'événements jeu réels pour les callbacks LTSDK;
+- garder l'installation simple `plugins/sdk/sdk.dll` + `mods/` tant que le loader actuel le demande.
 
