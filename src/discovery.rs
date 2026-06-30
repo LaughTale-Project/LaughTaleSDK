@@ -448,6 +448,36 @@ mod tests {
     }
 
     #[test]
+    fn unpack_zip_mod_clears_stale_cached_files() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(&mods).expect("mods dir");
+        let zip_path = mods.join("legacy.zip");
+        write_zip(
+            &zip_path,
+            &[(
+                "CharacterEditor/MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+                b"abc".as_slice(),
+            )],
+        );
+        let discovery = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"));
+        let cached_root = temp.path().join("cache").join("discovery").join("legacy");
+        fs::create_dir_all(cached_root.join("CharacterEditor")).expect("cached dir");
+        fs::write(cached_root.join("stale.g1t"), b"old").expect("stale file");
+
+        let unpacked = discovery.unpack_zip_mod(&zip_path).expect("unpack zip");
+
+        assert_eq!(unpacked, cached_root);
+        assert!(
+            unpacked
+                .join("CharacterEditor")
+                .join("MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t")
+                .is_file()
+        );
+        assert!(!unpacked.join("stale.g1t").exists());
+    }
+
+    #[test]
     fn discovery_unpacks_zip_and_rewrites_original_with_generated_ts() {
         let temp = tempdir().expect("temp dir");
         let mods = temp.path().join("mods");
