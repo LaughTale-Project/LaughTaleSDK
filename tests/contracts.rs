@@ -40,17 +40,34 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     let dts = std::fs::read_to_string(generated.join("tsvm.d.ts")).expect("read dts");
 
     assert!(sdk.contains("type CharacterFindInput = string | { id: string; };"));
+    assert!(sdk.contains("type CostumeReplaceOutput = { accepted: boolean; characterId: string; slot: string; replacements: RdbReplaceOutput[]; reason?: string | null; };"));
+    assert!(sdk.contains("type RdbReplaceOutput = { accepted: boolean; target: string; payload: string; targetHash?: string | null; payloadSize?: number | null; patchCount?: number | null; reason?: string | null; };"));
+    assert!(sdk.contains("export const character = {"));
     assert!(sdk.contains("find(input: CharacterFindInput): CharacterFindOutput"));
     assert!(sdk.contains("list(input: CharacterListInput): CharacterListOutput"));
+    assert!(sdk.contains("export const moveset = {"));
     assert!(sdk.contains("replace(input: MovesetReplaceInput): MovesetReplaceOutput"));
+    assert!(sdk.contains("export const rdb = {"));
     assert!(sdk.contains("replace(input: RdbReplaceInput): RdbReplaceOutput"));
+    assert!(sdk.contains("export const costume = {"));
     assert!(sdk.contains("replace(input: CostumeReplaceInput): CostumeReplaceOutput"));
+    assert!(sdk.contains("export const player = {"));
     assert!(sdk.contains("current(input: PlayerCurrentInput): PlayerCurrentOutput"));
     assert!(sdk.contains(
         "onCharacterChanged(handler: HostEventHandler<\"player.characterChanged\">): void"
     ));
+    assert!(sdk.contains("return __ctx.on(\"player.characterChanged\", handler);"));
+    assert!(sdk.contains("export const game = {"));
     assert!(sdk.contains("onTick(handler: HostEventHandler<\"game.tick\">): void"));
-    assert!(dts.contains("type CharacterFindInput"));
+    assert!(sdk.contains("return __ctx.on(\"game.tick\", handler);"));
+    assert!(dts.contains("declare namespace costume"));
+    assert!(
+        dts.contains("export function replace(input: CostumeReplaceInput): CostumeReplaceOutput")
+    );
+    assert!(dts.contains("declare namespace rdb"));
+    assert!(dts.contains("export function replace(input: RdbReplaceInput): RdbReplaceOutput"));
+    assert!(dts.contains("\"player.characterChanged\": PlayerCharacterChangedPayload"));
+    assert!(dts.contains("\"game.tick\": GameTickPayload"));
 
     runtime.shutdown().expect("shutdown runtime");
 }
