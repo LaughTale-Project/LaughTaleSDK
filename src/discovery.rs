@@ -283,12 +283,12 @@ fn mod_scan_root(root: &Path) -> PathBuf {
 
 fn collect_zip_paths(root: &Path) -> Vec<PathBuf> {
     let mut paths = Vec::new();
-    collect_zip_paths_into(root, &mut paths);
+    collect_zip_paths_into(root, root.join("mod.toml").is_file(), &mut paths);
     paths.sort_by_key(|path| path.to_string_lossy().to_ascii_lowercase());
     paths
 }
 
-fn collect_zip_paths_into(root: &Path, paths: &mut Vec<PathBuf>) {
+fn collect_zip_paths_into(root: &Path, inside_project_mod: bool, paths: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
@@ -298,8 +298,11 @@ fn collect_zip_paths_into(root: &Path, paths: &mut Vec<PathBuf>) {
             continue;
         };
         if file_type.is_dir() {
-            collect_zip_paths_into(&path, paths);
-        } else if file_type.is_file()
+            if !inside_project_mod {
+                collect_zip_paths_into(&path, path.join("mod.toml").is_file(), paths);
+            }
+        } else if !inside_project_mod
+            && file_type.is_file()
             && path
                 .extension()
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
@@ -611,6 +614,57 @@ mod tests {
     }
 
     #[test]
+    fn discovery_does_not_treat_project_zip_assets_as_mod_packages() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        let project = mods.join("project_mod");
+        let asset_dir = project.join("assets");
+        fs::create_dir_all(&asset_dir).expect("asset dir");
+        fs::write(
+            project.join("mod.toml"),
+            "id = \"project_mod\"\nentry = \"main.ts\"\n",
+        )
+        .expect("manifest");
+        fs::write(
+            project.join("main.ts"),
+            "export function ok() { return true; }\n",
+        )
+        .expect("ts");
+        let asset_zip = asset_dir.join("payloads.zip");
+        write_zip(
+            &asset_zip,
+            &[(
+                "CharacterEditor/MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+                b"payload".as_slice(),
+            )],
+        );
+
+        let output = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .discover()
+            .expect("discover");
+
+        assert_eq!(
+            output
+                .mods
+                .iter()
+                .map(DiscoveredMod::id)
+                .collect::<Vec<_>>(),
+            vec!["project_mod"]
+        );
+        assert!(
+            !temp
+                .path()
+                .join("cache")
+                .join("discovery")
+                .join("project_mod__assets__payloads")
+                .exists()
+        );
+        assert_zip_missing(
+            &asset_zip,
+            ".ltsdk-generated/legacy_project_mod__assets__payloads.ts",
+        );
+    }
+    #[test]
     fn discovery_keeps_same_named_zips_in_separate_cache_roots() {
         let temp = tempdir().expect("temp dir");
         let mods = temp.path().join("mods");
@@ -719,6 +773,12 @@ mod tests {
         let file = File::open(path).expect("zip file");
         let mut archive = zip::ZipArchive::new(file).expect("zip archive");
         assert!(archive.by_name(expected).is_ok(), "missing {expected}");
+    }
+
+    fn assert_zip_missing(path: &Path, expected: &str) {
+        let file = File::open(path).expect("zip file");
+        let mut archive = zip::ZipArchive::new(file).expect("zip archive");
+        assert!(archive.by_name(expected).is_err(), "unexpected {expected}");
     }
 
     fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
