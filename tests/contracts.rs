@@ -603,6 +603,7 @@ fn runtime_loads_legacy_zip_rdb_mods_as_generated_scripts() {
         json!({ "id": "legacy_linlin_zip", "replacements": 1 })
     );
     assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_linlin_zip.ts");
+    assert_cached_generated_script(temp.path(), "linlin_zip", "legacy_linlin_zip");
     assert_no_repacked_zip_cache(temp.path(), "linlin_zip.ltsdk.zip");
     runtime.shutdown().expect("shutdown runtime");
 }
@@ -714,6 +715,19 @@ fn assert_no_repacked_zip_cache(root: &std::path::Path, file_name: &str) {
     );
 }
 
+fn assert_cached_generated_script(root: &std::path::Path, zip_stem: &str, script_id: &str) {
+    let generated = root
+        .join("cache")
+        .join("discovery")
+        .join(zip_stem)
+        .join(".ltsdk-generated")
+        .join(format!("{script_id}.ts"));
+    assert!(
+        generated.is_file(),
+        "discovery must keep generated TS in cache: {}",
+        generated.display()
+    );
+}
 fn write_zip(path: &std::path::Path, entries: &[(&str, &[u8])]) {
     let file = std::fs::File::create(path).expect("zip file");
     let mut writer = zip::ZipWriter::new(file);
