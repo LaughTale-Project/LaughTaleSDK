@@ -533,11 +533,11 @@ entry = "main.ts"
     std::fs::write(
         mod_dir.join("main.ts"),
         r#"
-const replacement = rdb.replace({
-  target: "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
-  payload: "hair.g1t",
-});
-export function bootStatus() {
+export function replaceLater() {
+  const replacement = rdb.replace({
+    target: "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+    payload: "hair.g1t",
+  });
   return `${replacement.accepted}:${replacement.payloadSize}`;
 }
 "#,
@@ -547,13 +547,15 @@ export function bootStatus() {
     let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
         .expect("create runtime");
     let snapshot = runtime.load_mod_dir(&mod_dir).expect("load mod dir");
+    assert_eq!(rdb::replacement_count(), 0);
     let status = runtime
         .vm()
-        .call_function("external_payload", "bootStatus", Vec::new())
-        .expect("call boot status");
+        .call_function("external_payload", "replaceLater", Vec::new())
+        .expect("call delayed replacement");
 
     assert_eq!(snapshot.id, "external_payload");
     assert_eq!(status, json!("true:4"));
+    assert_eq!(rdb::replacement_count(), 1);
     assert!(game::context().payload_roots.contains(&mod_dir));
     runtime.shutdown().expect("shutdown runtime");
 }
