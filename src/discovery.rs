@@ -29,6 +29,13 @@ pub struct DiscoveryOutput {
 }
 
 #[derive(Clone, Debug)]
+struct PendingZipRepack {
+    zip_path: PathBuf,
+    script_id: String,
+    source: String,
+}
+
+#[derive(Clone, Debug)]
 pub struct ModDiscovery {
     root: PathBuf,
     cache_dir: PathBuf,
@@ -45,12 +52,14 @@ impl ModDiscovery {
     pub fn discover(&self) -> Result<DiscoveryOutput, DiscoveryError> {
         let mods_root = mod_scan_root(&self.root);
         let mut output = DiscoveryOutput::default();
+        let mut pending_repacks = Vec::new();
         if mods_root.is_dir() {
             output.payload_roots.push(mods_root.clone());
             self.discover_directory_mods(&mods_root, &mut output)?;
-            self.discover_zip_mods(&mods_root, &mut output)?;
+            self.discover_zip_mods(&mods_root, &mut output, &mut pending_repacks)?;
         }
         reject_duplicate_mod_ids(&output.mods)?;
+        self.apply_pending_zip_repacks(&mods_root, pending_repacks)?;
         output.mods.sort_by(|left, right| left.id().cmp(right.id()));
         output.payload_roots.sort();
         output.payload_roots.dedup();
@@ -93,6 +102,7 @@ impl ModDiscovery {
         &self,
         mods_root: &Path,
         output: &mut DiscoveryOutput,
+        pending_repacks: &mut Vec<PendingZipRepack>,
     ) -> Result<(), DiscoveryError> {
         for zip_path in collect_zip_paths(mods_root) {
             let unpacked_root = self.unpack_zip_mod_from_root(mods_root, &zip_path)?;
@@ -102,12 +112,11 @@ impl ModDiscovery {
             } else if let Some(script) = legacy::build_legacy_script(&unpacked_root, &unpacked_root)
                 .map_err(DiscoveryError::LegacyScript)?
             {
-                self.repack_zip_with_generated_ts_from_root(
-                    mods_root,
-                    &zip_path,
-                    &script.id,
-                    &script.source,
-                )?;
+                pending_repacks.push(PendingZipRepack {
+                    zip_path,
+                    script_id: script.id.clone(),
+                    source: script.source.clone(),
+                });
                 output.mods.push(DiscoveredMod::GeneratedScript {
                     id: script.id,
                     source: script.source,
@@ -117,6 +126,21 @@ impl ModDiscovery {
         Ok(())
     }
 
+    fn apply_pending_zip_repacks(
+        &self,
+        mods_root: &Path,
+        pending_repacks: Vec<PendingZipRepack>,
+    ) -> Result<(), DiscoveryError> {
+        for pending in pending_repacks {
+            self.repack_zip_with_generated_ts_from_root(
+                mods_root,
+                &pending.zip_path,
+                &pending.script_id,
+                &pending.source,
+            )?;
+        }
+        Ok(())
+    }
     pub fn unpack_zip_mod(&self, zip_path: &Path) -> Result<PathBuf, DiscoveryError> {
         let mods_root = mod_scan_root(&self.root);
         self.unpack_zip_mod_from_root(&mods_root, zip_path)
@@ -547,6 +571,33 @@ mod tests {
             .expect_err("duplicate ids must fail discovery");
 
         assert!(matches!(error, DiscoveryError::DuplicateModId(id) if id == "same_mod"));
+    }
+    #[test]
+    fn duplicate_mod_ids_do_not_repack_legacy_zip() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        let legacy_dir = mods.join("same").join("CharacterEditor");
+        fs::create_dir_all(&legacy_dir).expect("legacy dir");
+        fs::write(
+            legacy_dir.join("MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t"),
+            [1, 2, 3],
+        )
+        .expect("legacy payload");
+        let zip_path = mods.join("same.zip");
+        write_zip(
+            &zip_path,
+            &[(
+                "CharacterEditor/MPR_Bound_Character_MPLC012Newgate_hair_kidsalb.g1t",
+                b"abc".as_slice(),
+            )],
+        );
+
+        let error = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .discover()
+            .expect_err("duplicate ids must fail discovery");
+
+        assert!(matches!(error, DiscoveryError::DuplicateModId(id) if id == "legacy_same"));
+        assert_zip_missing(&zip_path, ".ltsdk-generated/legacy_same.ts");
     }
     #[test]
     fn unpack_zip_mod_clears_stale_cached_files() {
