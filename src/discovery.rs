@@ -514,6 +514,48 @@ mod tests {
     }
 
     #[test]
+    fn unpack_zip_mod_rejects_rooted_absolute_entries() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(&mods).expect("mods dir");
+        let zip_path = mods.join("evil_absolute.zip");
+        write_zip(
+            &zip_path,
+            &[
+                ("/escape.txt", b"unix".as_slice()),
+                (r"C:\escape.txt", b"windows".as_slice()),
+            ],
+        );
+        let discovery = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"));
+
+        let error = discovery
+            .unpack_zip_mod(&zip_path)
+            .expect_err("absolute zip entry must fail");
+
+        assert!(matches!(error, DiscoveryError::UnsafeZipEntry(entry) if entry == "/escape.txt"));
+        assert!(!temp.path().join("escape.txt").exists());
+    }
+
+    #[test]
+    fn unpack_zip_mod_rejects_windows_drive_absolute_entries() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(&mods).expect("mods dir");
+        let zip_path = mods.join("evil_windows_absolute.zip");
+        write_zip(&zip_path, &[(r"C:\escape.txt", b"windows".as_slice())]);
+        let discovery = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"));
+
+        let error = discovery
+            .unpack_zip_mod(&zip_path)
+            .expect_err("absolute zip entry must fail");
+
+        assert!(
+            matches!(error, DiscoveryError::UnsafeZipEntry(entry) if entry == r"C:\escape.txt")
+        );
+        assert!(!temp.path().join("escape.txt").exists());
+    }
+
+    #[test]
     fn discovery_unpacks_zip_and_rewrites_original_with_generated_ts() {
         let temp = tempdir().expect("temp dir");
         let mods = temp.path().join("mods");
