@@ -478,8 +478,9 @@ entry = "main.ts"
 
     assert!(matches!(
         error,
-        ltsdk::manifest::ModLoadError::LoadScript(_)
+        ltsdk::manifest::ModLoadError::LoadScript { .. }
     ));
+    assert!(error.to_string().contains("broken_mod"));
     assert!(!game::context().payload_roots.contains(&mod_dir));
     runtime.shutdown().expect("shutdown runtime");
 }
@@ -596,8 +597,9 @@ entry = "main.ts"
 
     assert!(matches!(
         error,
-        ltsdk::manifest::ModLoadError::LoadScript(_)
+        ltsdk::manifest::ModLoadError::LoadScript { .. }
     ));
+    assert!(error.to_string().contains("broken_mod"));
     assert_eq!(game::context().payload_roots, vec![sentinel]);
     runtime.shutdown().expect("shutdown runtime");
 }

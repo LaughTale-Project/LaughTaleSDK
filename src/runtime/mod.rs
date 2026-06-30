@@ -61,10 +61,14 @@ impl LtsdkRuntime {
         let mod_dir = mod_dir.as_ref();
         let manifest = ModManifest::read_from_dir(mod_dir)?;
         let entry_path = manifest.entry_path(mod_dir);
+        let id = manifest.id;
         let snapshot = self
             .vm
-            .load_script_project(manifest.id, entry_path)
-            .map_err(ModLoadError::LoadScript)?;
+            .load_script_project(id.clone(), entry_path)
+            .map_err(|source| ModLoadError::LoadScript {
+                id: id.clone(),
+                source,
+            })?;
         let mut context = game::context();
         context.payload_roots.push(mod_dir.to_path_buf());
         context.payload_roots.sort();
@@ -94,12 +98,12 @@ impl LtsdkRuntime {
             let snapshot = match discovered_mod {
                 DiscoveredMod::Project { id, entry, .. } => self
                     .vm
-                    .load_script_project(id, entry)
-                    .map_err(ModLoadError::LoadScript),
+                    .load_script_project(id.clone(), entry)
+                    .map_err(|source| ModLoadError::LoadScript { id, source }),
                 DiscoveredMod::GeneratedScript { id, source } => self
                     .vm
-                    .load_script(id, source)
-                    .map_err(ModLoadError::LoadScript),
+                    .load_script(id.clone(), source)
+                    .map_err(|source| ModLoadError::LoadScript { id, source }),
             };
             match snapshot {
                 Ok(snapshot) => snapshots.push(snapshot),

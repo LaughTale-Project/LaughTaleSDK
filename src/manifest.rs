@@ -124,7 +124,10 @@ pub enum ModLoadError {
     InvalidManifest(String),
     GenerateLegacyScript(std::io::Error),
     Discovery(Box<crate::discovery::DiscoveryError>),
-    LoadScript(ts_embed_vm::VmError),
+    LoadScript {
+        id: String,
+        source: ts_embed_vm::VmError,
+    },
 }
 
 impl std::fmt::Display for ModLoadError {
@@ -141,7 +144,9 @@ impl std::fmt::Display for ModLoadError {
                 write!(formatter, "failed to generate legacy mod script: {source}")
             }
             Self::Discovery(source) => write!(formatter, "failed to discover mods: {source}"),
-            Self::LoadScript(source) => write!(formatter, "failed to load mod script: {source}"),
+            Self::LoadScript { id, source } => {
+                write!(formatter, "failed to load mod script {id}: {source}")
+            }
         }
     }
 }
