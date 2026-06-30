@@ -451,6 +451,39 @@ export function bootStatus() {
 }
 
 #[test]
+fn load_mod_dir_does_not_add_payload_root_after_script_failure() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let mod_dir = temp.path().join("mods").join("broken_mod");
+    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    std::fs::write(
+        mod_dir.join("mod.toml"),
+        r#"id = "broken_mod"
+entry = "main.ts"
+"#,
+    )
+    .expect("write mod manifest");
+    std::fs::write(mod_dir.join("main.ts"), "export function broken( {\n")
+        .expect("write broken entry");
+    game::set_context(GameContext {
+        mods_root: Some(temp.path().join("mods")),
+        ..GameContext::default()
+    });
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    let error = runtime
+        .load_mod_dir(&mod_dir)
+        .expect_err("broken script must fail");
+
+    assert!(matches!(
+        error,
+        ltsdk::manifest::ModLoadError::LoadScript(_)
+    ));
+    assert!(!game::context().payload_roots.contains(&mod_dir));
+    runtime.shutdown().expect("shutdown runtime");
+}
+#[test]
 fn runtime_loads_legacy_loose_rdb_mods_as_generated_scripts() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
