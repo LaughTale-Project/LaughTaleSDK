@@ -72,24 +72,25 @@ game_root/mods/<mod>.zip -> cache discovery -> main.ts -> rdb.replace -> payload
 ```
 
 Ce qui n'est pas encore branché: hooks mémoire génériques et données runtime complètes pour tous les domaines. `player.current`, `player.characterChanged`, `game.tick` et le patch LINKDATA via `moveset.replace` ont maintenant une première intégration légère.
+
 ## Package et smoke test
 
 Construire la DLL:
 
 ```powershell
-cargo build --manifest-path C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK-2.0\Cargo.toml --lib
+cargo build --lib
 ```
 
 Créer un layout installable hors jeu:
 
 ```powershell
-cargo run --manifest-path C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK-2.0\Cargo.toml --bin ltsdk-package -- C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK-2.0\dist
+cargo run --bin ltsdk-package -- dist
 ```
 
 Tester comme un mini modloader:
 
 ```powershell
-cargo run --manifest-path C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK-2.0\Cargo.toml --bin ltsdk-smoke-loader -- C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK-2.0\dist
+cargo run --bin ltsdk-smoke-loader -- dist
 ```
 
 Le package contient volontairement seulement le mod de smoke Whitebeard, pas les templates dangereux ou incomplets:
@@ -111,12 +112,13 @@ dist/
 ```
 
 Le smoke loader charge `dist/plugins/sdk/sdk.dll`, résout `oppw4_sdk_core_initialize`, passe le root jeu/package comme contexte, puis vérifie que le mod TypeScript démarre, que le log frais contient le remplacement Whitebeard, et que le template costume `big_mom_costume_patch` n'est pas packagé par accident.
+
 ## Utilisation développeur
 
 Générer le SDK TypeScript depuis les contrats actuels:
 
 ```powershell
-cargo run --manifest-path C:\Users\Osef\Documents\Codex\oppw4-sdk-split\LTSDK-2.0\Cargo.toml --bin ltsdk-generate-sdk -- C:\tmp\ltsdk-generated
+cargo run --bin ltsdk-generate-sdk -- generated
 ```
 
 Cela écrit:
@@ -125,6 +127,7 @@ Cela écrit:
 - `tsvm.sdk.ts`
 
 La génération passe par `ts-vm-embed`; LTSDK-2.0 ne possède pas son propre générateur.
+
 ## Documents
 
 - `docs/00-inventory.md`: inventaire des sources inspectées.
@@ -136,6 +139,7 @@ La génération passe par `ts-vm-embed`; LTSDK-2.0 ne possède pas son propre g�
 - `docs/06-non-goals.md`: ce qu'on ne fait pas dans la première passe.
 - `docs/07-current-status.md`: état actuel après validation in-game et prochains focus.
 - `docs/08-modder-quickstart.md`: usage minimal pour écrire un mod TypeScript LTSDK-2.0.
+
 ### Générer la prochaine DLL
 
 Le chemin recommandé pour préparer une DLL testable est le script unique:
@@ -161,7 +165,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build-next-dll.ps1 -SkipTests
 Pour installer directement dans le jeu:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-next-dll.ps1 -InstallGameRoot "D:\SteamLibrary\steamapps\common\OPPW4"
+$env:OPPW4_ROOT = "C:\Games\OPPW4"
+powershell -ExecutionPolicy Bypass -File scripts\build-next-dll.ps1 -InstallGameRoot $env:OPPW4_ROOT
 ```
 
 
