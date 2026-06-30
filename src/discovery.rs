@@ -833,14 +833,7 @@ mod tests {
                 .any(|root| root.ends_with("legacy"))
         );
         assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_legacy.ts");
-        assert!(
-            !temp
-                .path()
-                .join("cache")
-                .join("discovery")
-                .join("legacy.ltsdk.zip")
-                .exists()
-        );
+        assert_no_repacked_zip_cache(temp.path(), "legacy.ltsdk.zip");
 
         let first_modified = zip_path
             .metadata()
@@ -861,6 +854,15 @@ mod tests {
         assert_eq!(second_output.mods.len(), 1);
         assert_eq!(first_modified, second_modified);
         assert!(!mods.join("legacy.zip.ltsdk-tmp").exists());
+    }
+
+    fn assert_no_repacked_zip_cache(root: &Path, file_name: &str) {
+        let cached_zip = root.join("cache").join("discovery").join(file_name);
+        assert!(
+            !cached_zip.exists(),
+            "discovery must rewrite the original zip, not cache {}",
+            cached_zip.display()
+        );
     }
 
     fn assert_zip_contains(path: &Path, expected: &str) {
