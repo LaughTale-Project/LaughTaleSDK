@@ -26,6 +26,7 @@ pub enum DiscoveredMod {
 pub struct DiscoveryOutput {
     pub mods: Vec<DiscoveredMod>,
     pub payload_roots: Vec<PathBuf>,
+    pub payload_archives: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -33,6 +34,7 @@ struct PendingZipRepack {
     zip_path: PathBuf,
     script_id: String,
     source: String,
+    package_root: PathBuf,
 }
 
 #[derive(Clone, Debug)]
@@ -58,11 +60,16 @@ impl ModDiscovery {
             self.discover_directory_mods(&mods_root, &mut output)?;
             self.discover_zip_mods(&mods_root, &mut output, &mut pending_repacks)?;
         }
-        reject_duplicate_mod_ids(&output.mods)?;
+        if let Err(error) = reject_duplicate_mod_ids(&output.mods) {
+            cleanup_pending_zip_repacks(&pending_repacks);
+            return Err(error);
+        }
         self.apply_pending_zip_repacks(&mods_root, pending_repacks)?;
         output.mods.sort_by(|left, right| left.id().cmp(right.id()));
         output.payload_roots.sort();
         output.payload_roots.dedup();
+        output.payload_archives.sort();
+        output.payload_archives.dedup();
         Ok(output)
     }
 
@@ -106,21 +113,25 @@ impl ModDiscovery {
     ) -> Result<(), DiscoveryError> {
         for zip_path in collect_zip_paths(mods_root) {
             let unpacked_root = self.unpack_zip_mod_from_root(mods_root, &zip_path)?;
-            output.payload_roots.push(unpacked_root.clone());
             if unpacked_root.join("mod.toml").is_file() {
+                output.payload_roots.push(unpacked_root.clone());
                 output.mods.push(project_from_manifest(&unpacked_root)?);
             } else if let Some(script) = legacy::build_legacy_script(&unpacked_root, &unpacked_root)
                 .map_err(DiscoveryError::LegacyScript)?
             {
+                output.payload_archives.push(zip_path.clone());
                 pending_repacks.push(PendingZipRepack {
                     zip_path,
                     script_id: script.id.clone(),
                     source: script.source.clone(),
+                    package_root: unpacked_root,
                 });
                 output.mods.push(DiscoveredMod::GeneratedScript {
                     id: script.id,
                     source: script.source,
                 });
+            } else if unpacked_root.exists() {
+                fs::remove_dir_all(&unpacked_root).map_err(DiscoveryError::Io)?;
             }
         }
         Ok(())
@@ -128,18 +139,41 @@ impl ModDiscovery {
 
     fn apply_pending_zip_repacks(
         &self,
-        mods_root: &Path,
+        _mods_root: &Path,
         pending_repacks: Vec<PendingZipRepack>,
     ) -> Result<(), DiscoveryError> {
         for pending in pending_repacks {
-            self.repack_zip_with_generated_ts_from_root(
-                mods_root,
+            self.repack_unpacked_zip_with_generated_ts(
+                &pending.package_root,
                 &pending.zip_path,
                 &pending.script_id,
                 &pending.source,
             )?;
         }
         Ok(())
+    }
+    fn repack_unpacked_zip_with_generated_ts(
+        &self,
+        package_root: &Path,
+        zip_path: &Path,
+        script_id: &str,
+        source: &str,
+    ) -> Result<PathBuf, DiscoveryError> {
+        let generated_name = generated_ts_zip_name(script_id);
+        if zip_entry_text_matches(zip_path, &generated_name, source)? {
+            if package_root.exists() {
+                fs::remove_dir_all(package_root).map_err(DiscoveryError::Io)?;
+            }
+            return Ok(zip_path.to_path_buf());
+        }
+        let generated_ts = package_root.join(&generated_name);
+        if let Some(parent) = generated_ts.parent() {
+            fs::create_dir_all(parent).map_err(DiscoveryError::Io)?;
+        }
+        fs::write(&generated_ts, source).map_err(DiscoveryError::Io)?;
+        repack_directory_in_place(package_root, zip_path)?;
+        fs::remove_dir_all(package_root).map_err(DiscoveryError::Io)?;
+        Ok(zip_path.to_path_buf())
     }
     pub fn unpack_zip_mod(&self, zip_path: &Path) -> Result<PathBuf, DiscoveryError> {
         let mods_root = mod_scan_root(&self.root);
@@ -234,6 +268,14 @@ impl std::fmt::Display for DiscoveryError {
 }
 
 impl std::error::Error for DiscoveryError {}
+
+fn cleanup_pending_zip_repacks(pending_repacks: &[PendingZipRepack]) {
+    for pending in pending_repacks {
+        if pending.package_root.exists() {
+            let _ = fs::remove_dir_all(&pending.package_root);
+        }
+    }
+}
 
 fn reject_duplicate_mod_ids(mods: &[DiscoveredMod]) -> Result<(), DiscoveryError> {
     let mut seen = BTreeSet::new();
@@ -625,6 +667,14 @@ mod tests {
 
         assert!(matches!(error, DiscoveryError::DuplicateModId(id) if id == "legacy_same"));
         assert_zip_missing(&zip_path, ".ltsdk-generated/legacy_same.ts");
+        assert!(
+            !temp
+                .path()
+                .join("cache")
+                .join("discovery")
+                .join("same")
+                .exists()
+        );
     }
     #[test]
     fn unpack_zip_mod_accepts_path_relative_to_mods_root() {
@@ -849,7 +899,7 @@ mod tests {
         );
     }
     #[test]
-    fn discovery_keeps_same_named_zips_in_separate_cache_roots() {
+    fn discovery_keeps_same_named_legacy_zips_as_archive_roots() {
         let temp = tempdir().expect("temp dir");
         let mods = temp.path().join("mods");
         fs::create_dir_all(mods.join("a")).expect("mods a dir");
@@ -883,17 +933,23 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["legacy_a__skin", "legacy_b__skin"]
         );
+        assert!(output.payload_archives.contains(&first_zip));
+        assert!(output.payload_archives.contains(&second_zip));
         assert!(
-            output
-                .payload_roots
-                .iter()
-                .any(|root| root.ends_with("a__skin"))
+            !temp
+                .path()
+                .join("cache")
+                .join("discovery")
+                .join("a__skin")
+                .exists()
         );
         assert!(
-            output
-                .payload_roots
-                .iter()
-                .any(|root| root.ends_with("b__skin"))
+            !temp
+                .path()
+                .join("cache")
+                .join("discovery")
+                .join("b__skin")
+                .exists()
         );
         assert_zip_contains(&first_zip, ".ltsdk-generated/legacy_a__skin.ts");
         assert_zip_contains(&second_zip, ".ltsdk-generated/legacy_b__skin.ts");
@@ -980,11 +1036,14 @@ mod tests {
             .discover()
             .expect("discover");
         assert_eq!(output.mods.len(), 1);
+        assert!(output.payload_archives.contains(&zip_path));
         assert!(
-            output
-                .payload_roots
-                .iter()
-                .any(|root| root.ends_with("legacy"))
+            !temp
+                .path()
+                .join("cache")
+                .join("discovery")
+                .join("legacy")
+                .exists()
         );
         assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_legacy.ts");
         assert_no_repacked_zip_cache(temp.path(), "legacy.zip");
@@ -1010,6 +1069,44 @@ mod tests {
         assert_eq!(second_output.mods.len(), 1);
         assert_eq!(first_modified, second_modified);
         assert!(!mods.join("legacy.zip.ltsdk-tmp").exists());
+    }
+    #[test]
+    fn discovery_generates_legacy_ts_for_hash_named_zip_files_without_cache_payload_copy() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        fs::create_dir_all(&mods).expect("mods dir");
+        let zip_path = mods.join("green_gura.zip");
+        write_zip(
+            &zip_path,
+            &[("RRPreview/0x26bc2a3d.g1t", b"abc".as_slice())],
+        );
+
+        let output = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .discover()
+            .expect("discover");
+
+        assert_eq!(output.mods.len(), 1);
+        assert_eq!(output.mods[0].id(), "legacy_green_gura");
+        assert!(output.payload_archives.contains(&zip_path));
+        assert_zip_entry_text_contains(
+            &zip_path,
+            ".ltsdk-generated/legacy_green_gura.ts",
+            "CE1_MPR_CGEffect_Effect_Bound_crack_07_kidsalb.g1t",
+        );
+        assert_zip_entry_text_contains(
+            &zip_path,
+            ".ltsdk-generated/legacy_green_gura.ts",
+            "RRPreview/0x26bc2a3d.g1t",
+        );
+        assert!(
+            !temp
+                .path()
+                .join("cache")
+                .join("discovery")
+                .join("green_gura")
+                .exists()
+        );
+        assert_no_package_zip_copies_in_discovery_cache(temp.path());
     }
 
     fn assert_no_repacked_zip_cache(root: &Path, file_name: &str) {

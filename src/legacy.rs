@@ -74,15 +74,21 @@ fn collect_files(dir: &Path, output: &mut Vec<PathBuf>) -> Result<(), std::io::E
 }
 
 fn replacement_for_file(mods_root: &Path, path: &Path) -> Option<LegacyReplacement> {
-    let target = path.file_name()?.to_str()?.to_string();
-    if !rdb::is_known_target_name(&target) {
-        return None;
-    }
+    let file_name = path.file_name()?.to_str()?;
+    let target = resolve_legacy_target(file_name)?;
     let relative = path.strip_prefix(mods_root).ok()?;
     Some(LegacyReplacement {
         target,
         payload: normalize_relative_path(relative),
     })
+}
+
+fn resolve_legacy_target(file_name: &str) -> Option<String> {
+    if rdb::is_known_target_name(file_name) {
+        return Some(file_name.to_string());
+    }
+    let hash = rdb::parse_prefixed_hex_hash(file_name)?;
+    rdb::find_target_name_by_hash(hash)
 }
 
 fn render_legacy_script(id: &str, replacements: &[LegacyReplacement]) -> String {
@@ -185,5 +191,41 @@ mod tests {
         assert!(script.source.contains(
             "legacy_skin/CharacterEditor/MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t"
         ));
+    }
+
+    #[test]
+    fn legacy_script_resolves_hash_named_files_to_catalog_targets() {
+        let temp = tempdir().expect("temp dir");
+        let mods_root = temp.path().join("mods");
+        let legacy_dir = mods_root.join("green_gura");
+        std::fs::create_dir_all(legacy_dir.join("RRPreview")).expect("create legacy dir");
+        std::fs::write(
+            legacy_dir.join("RRPreview").join("0x26bc2a3d.g1t"),
+            [1, 2, 3],
+        )
+        .expect("write hash target");
+
+        let script = build_legacy_script(&mods_root, &legacy_dir)
+            .expect("build legacy script")
+            .expect("legacy script");
+
+        assert_eq!(
+            script.replacements,
+            vec![LegacyReplacement {
+                target: "CE1_MPR_CGEffect_Effect_Bound_crack_07_kidsalb.g1t".to_string(),
+                payload: "green_gura/RRPreview/0x26bc2a3d.g1t".to_string(),
+            }]
+        );
+        assert!(script.source.contains("rdb.replace(replacement)"));
+        assert!(
+            script
+                .source
+                .contains("CE1_MPR_CGEffect_Effect_Bound_crack_07_kidsalb.g1t")
+        );
+        assert!(
+            script
+                .source
+                .contains("green_gura/RRPreview/0x26bc2a3d.g1t")
+        );
     }
 }

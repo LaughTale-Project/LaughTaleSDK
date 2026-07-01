@@ -177,6 +177,7 @@ fn set_game_context(init: &LoaderSdkInit, mod_root: Option<PathBuf>) {
         mods_root: mod_root,
         plugin_root,
         payload_roots: Vec::new(),
+        payload_archives: Vec::new(),
         host_context: init.host_context as usize,
         game_status: init.game_status,
         active_character: init.active_character,

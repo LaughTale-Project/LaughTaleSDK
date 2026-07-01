@@ -67,6 +67,8 @@ impl LtsdkRuntime {
         loading_context.payload_roots.push(mod_dir.to_path_buf());
         loading_context.payload_roots.sort();
         loading_context.payload_roots.dedup();
+        loading_context.payload_archives.sort();
+        loading_context.payload_archives.dedup();
         game::set_context(loading_context);
 
         match self
@@ -94,8 +96,13 @@ impl LtsdkRuntime {
         loading_context
             .payload_roots
             .extend(discovered.payload_roots.clone());
+        loading_context
+            .payload_archives
+            .extend(discovered.payload_archives.clone());
         loading_context.payload_roots.sort();
         loading_context.payload_roots.dedup();
+        loading_context.payload_archives.sort();
+        loading_context.payload_archives.dedup();
         game::set_context(loading_context);
 
         let mut snapshots = Vec::new();
@@ -105,7 +112,7 @@ impl LtsdkRuntime {
                     .vm
                     .load_script_project(id.clone(), entry)
                     .map_err(|source| ModLoadError::LoadScript { id, source }),
-                DiscoveredMod::GeneratedScript { id, source } => self
+                DiscoveredMod::GeneratedScript { id, source, .. } => self
                     .vm
                     .load_script(id.clone(), source)
                     .map_err(|source| ModLoadError::LoadScript { id, source }),

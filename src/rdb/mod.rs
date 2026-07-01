@@ -66,7 +66,7 @@ pub struct RdbReplaceReport {
 pub(crate) struct RdbReplacementValidation {
     pub target_name: String,
     pub target_hash: u32,
-    pub payload_path: PathBuf,
+    pub payload_source: ReplacementSource,
     pub payload_size: u64,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,7 +74,7 @@ struct RdbReplacement {
     plugin_id: String,
     target_name: String,
     target_hash: u32,
-    payload_path: PathBuf,
+    payload_source: ReplacementSource,
     payload_size: u64,
     virtual_replacement: Option<VirtualReplacement>,
 }
@@ -120,28 +120,54 @@ pub fn register_provider(
     }
 }
 
+#[allow(dead_code)]
 pub fn replace_file(
     plugin_id: &str,
     target: &str,
     payload_path: &Path,
 ) -> Result<RdbReplaceReport, String> {
+    replace_source(
+        plugin_id,
+        target,
+        ReplacementSource::file(payload_path.to_path_buf()),
+    )
+}
+
+pub fn replace_source(
+    plugin_id: &str,
+    target: &str,
+    payload_source: ReplacementSource,
+) -> Result<RdbReplaceReport, String> {
     let backend = backend();
     let mut guard = backend
         .lock()
         .map_err(|_| "rdb backend lock poisoned".to_string())?;
-    guard.replace_file(plugin_id, target, payload_path)
+    guard.replace_source(plugin_id, target, payload_source)
 }
 
+#[allow(dead_code)]
 pub(crate) fn validate_file_replacement(
     plugin_id: &str,
     target: &str,
     payload_path: &Path,
 ) -> Result<RdbReplacementValidation, String> {
+    validate_source_replacement(
+        plugin_id,
+        target,
+        ReplacementSource::file(payload_path.to_path_buf()),
+    )
+}
+
+pub(crate) fn validate_source_replacement(
+    plugin_id: &str,
+    target: &str,
+    payload_source: ReplacementSource,
+) -> Result<RdbReplacementValidation, String> {
     let backend = backend();
     let guard = backend
         .lock()
         .map_err(|_| "rdb backend lock poisoned".to_string())?;
-    guard.validate_file_replacement(plugin_id, target, payload_path)
+    guard.validate_source_replacement(plugin_id, target, payload_source)
 }
 
 pub fn is_known_target_name(target: &str) -> bool {
@@ -149,6 +175,13 @@ pub fn is_known_target_name(target: &str) -> bool {
         .ok()
         .and_then(|target_name| find_catalog_entry(&target_name))
         .is_some()
+}
+
+pub fn find_target_name_by_hash(hash: u32) -> Option<String> {
+    catalog_entries()
+        .iter()
+        .find(|entry| entry.hash == hash)
+        .map(|entry| entry.name.clone())
 }
 
 pub fn replacement_count() -> usize {
@@ -166,35 +199,57 @@ impl RdbBackend {
         self.handle_sources.clear();
     }
 
+    #[allow(dead_code)]
     fn replace_file(
         &mut self,
         plugin_id: &str,
         target: &str,
         payload_path: &Path,
     ) -> Result<RdbReplaceReport, String> {
-        let validation = self.validate_file_replacement(plugin_id, target, payload_path)?;
+        self.replace_source(
+            plugin_id,
+            target,
+            ReplacementSource::file(payload_path.to_path_buf()),
+        )
+    }
+
+    fn replace_source(
+        &mut self,
+        plugin_id: &str,
+        target: &str,
+        payload_source: ReplacementSource,
+    ) -> Result<RdbReplaceReport, String> {
+        let validation = self.validate_source_replacement(plugin_id, target, payload_source)?;
         self.commit_validated_replacement(plugin_id, validation)
     }
 
+    #[allow(dead_code)]
     fn validate_file_replacement(
         &self,
         plugin_id: &str,
         target: &str,
         payload_path: &Path,
     ) -> Result<RdbReplacementValidation, String> {
+        self.validate_source_replacement(
+            plugin_id,
+            target,
+            ReplacementSource::file(payload_path.to_path_buf()),
+        )
+    }
+
+    fn validate_source_replacement(
+        &self,
+        plugin_id: &str,
+        target: &str,
+        payload_source: ReplacementSource,
+    ) -> Result<RdbReplacementValidation, String> {
         let target_name = normalize_target_name(target)?;
         let catalog_entry = find_catalog_entry(&target_name)
             .ok_or_else(|| format!("unknown RDB target: {target_name}"))?;
-        let metadata = std::fs::metadata(payload_path).map_err(|error| {
-            format!(
-                "failed to read payload metadata {}: {error}",
-                payload_path.display()
-            )
+        let payload_size = payload_source.payload_size().map_err(|error| {
+            format!("failed to read payload metadata {payload_source}: {error}")
         })?;
-        if !metadata.is_file() {
-            return Err(format!("payload is not a file: {}", payload_path.display()));
-        }
-        if metadata.len() == 0 {
+        if payload_size == 0 {
             return Err("payload is empty".to_string());
         }
 
@@ -211,8 +266,8 @@ impl RdbBackend {
         Ok(RdbReplacementValidation {
             target_name: catalog_entry.name,
             target_hash: catalog_entry.hash,
-            payload_path: payload_path.to_path_buf(),
-            payload_size: metadata.len(),
+            payload_source,
+            payload_size,
         })
     }
 
@@ -221,7 +276,7 @@ impl RdbBackend {
         plugin_id: &str,
         validation: RdbReplacementValidation,
     ) -> Result<RdbReplaceReport, String> {
-        let source = ReplacementSource::file(validation.payload_path.clone());
+        let source = validation.payload_source.clone();
         let virtual_replacement = self.resolve_virtual_replacement(
             &validation.target_name,
             source.clone(),
@@ -230,8 +285,7 @@ impl RdbBackend {
         if virtual_replacement.is_none() {
             diagnostics::write_log(format!(
                 "rdb target registered without archive match target={} payload={}",
-                validation.target_name,
-                validation.payload_path.display()
+                validation.target_name, validation.payload_source
             ));
         }
 
@@ -241,7 +295,7 @@ impl RdbBackend {
                 plugin_id: plugin_id.to_string(),
                 target_name: validation.target_name.clone(),
                 target_hash: validation.target_hash,
-                payload_path: validation.payload_path.clone(),
+                payload_source: validation.payload_source.clone(),
                 payload_size: validation.payload_size,
                 virtual_replacement,
             },
@@ -252,7 +306,7 @@ impl RdbBackend {
             "rdb replace registered target={} hash=0x{:08x} payload={} bytes={} patches={} virtual={}",
             validation.target_name,
             validation.target_hash,
-            validation.payload_path.display(),
+            validation.payload_source,
             validation.payload_size,
             self.replacements.len(),
             !self.manager.is_empty()

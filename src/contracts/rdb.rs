@@ -53,7 +53,7 @@ pub(crate) fn replace_rdb_target(
     target: String,
     payload: String,
 ) -> RdbReplaceOutput {
-    let payload_path = match game::resolve_mod_payload(&payload) {
+    let payload_source = match game::resolve_mod_payload_source(&payload) {
         Ok(path) => path,
         Err(reason) => {
             diagnostics::write_log(format!(
@@ -72,13 +72,13 @@ pub(crate) fn replace_rdb_target(
         }
     };
 
-    match rdb::replace_file(plugin_id, &target, &payload_path) {
+    match rdb::replace_source(plugin_id, &target, payload_source.clone()) {
         Ok(report) => {
             diagnostics::write_log(format!(
                 "rdb.replace accepted target={} hash=0x{:08x} payload={} bytes={} patches={}",
                 report.target_name,
                 report.target_hash,
-                payload_path.display(),
+                payload_source,
                 report.payload_size,
                 report.patch_count
             ));
@@ -115,7 +115,7 @@ pub(crate) fn validate_rdb_target(
     target: &str,
     payload: &str,
 ) -> Result<(), RdbReplaceOutput> {
-    let payload_path = match game::resolve_mod_payload(payload) {
+    let payload_source = match game::resolve_mod_payload_source(payload) {
         Ok(path) => path,
         Err(reason) => {
             diagnostics::write_log(format!(
@@ -134,7 +134,7 @@ pub(crate) fn validate_rdb_target(
         }
     };
 
-    if let Err(reason) = rdb::validate_file_replacement(plugin_id, target, &payload_path) {
+    if let Err(reason) = rdb::validate_source_replacement(plugin_id, target, payload_source) {
         diagnostics::write_log(format!(
             "rdb.replace rejected target={} payload={} reason={reason}",
             target, payload

@@ -25,10 +25,11 @@ La base est propre et utilisable pour continuer contrat par contrat. Elle n'est 
 - Discovery lit les `.zip` places directement sous `mods/`.
 - Les zips projet avec `mod.toml` sont depackes dans le cache discovery, puis charges comme projets TS.
 - Les zips legacy sans `mod.toml` peuvent recevoir un TS genere dans `.ltsdk-generated/<id>.ts`.
+- Les fichiers legacy nommes par hash (`0x.........g1t`) sont resolus via le catalogue RDB avant generation du `rdb.replace`.
 - Le repack legacy modifie le `.zip` original in-place; il ne cree pas de copie durable `.ltsdk.zip`.
-- Le cache garde les dossiers depackes necessaires au chargement, pas une copie archive du package.
+- Le cache garde les dossiers depackes necessaires aux zips projet avec `mod.toml`; pour les zips legacy, le dossier temporaire de repack est supprime apres reecriture du zip original.
 - Les `.zip` contenus dans un mod restent des payloads normaux apres depack.
-- `rdb` ne connait pas les zips; discovery fournit les scripts et payload roots au runtime.
+- `rdb` ne depack/repack pas les zips; discovery fournit les scripts, payload roots et payload archives au runtime.
 
 ### Contrats TypeScript exposes
 
@@ -82,7 +83,7 @@ La base est propre et utilisable pour continuer contrat par contrat. Elle n'est 
 - Hors jeu: `cargo test` passe avec 44 tests lib et 25 tests contracts.
 - Hors jeu: génération SDK TS via `write_sdk_files` expose les contrats LTSDK.
 - Hors jeu: package + smoke loader bootent le mod Whitebeard depuis un dist.
-- Hors jeu: discovery zip/legacy repack le zip original et ne garde pas de copie archive durable dans le cache.
+- Hors jeu: discovery zip/legacy repack le zip original et ne garde pas de copie archive ou payload root durable dans le cache.
 - Hors jeu: RDB/costume fonctionnent avec fixtures et payloads factices.
 
 ## Ce qui n'est pas encore prouve

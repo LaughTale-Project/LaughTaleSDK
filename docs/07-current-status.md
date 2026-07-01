@@ -14,7 +14,7 @@ Validation observee:
 
 - `plugins/sdk/sdk.dll` est charge par le jeu.
 - LTSDK-2.0 initialise `ts-vm-embed` sans bloquer le boot.
-- Les mods sont lus depuis `mods/<mod_id>/mod.toml`, et les `.zip` sous `mods/` sont depackes par discovery dans le cache.
+- Les mods sont lus depuis `mods/<mod_id>/mod.toml`. Les `.zip` projet avec `mod.toml` sont depackes dans le cache; les `.zip` legacy sont repackes in-place et restent des payload archives.
 - Le script TypeScript `whitebeard_moveset` est execute.
 - `character.find("whitebeard")` et `character.find({ id: "whitebeard" })` resolvent vers `newgate`.
 - `moveset.replace(...)` enregistre un remplacement pour `LINKDATA_A.BIN`, entree `80`.
@@ -95,10 +95,10 @@ La verticale RDB/costume est maintenant branchee et testee hors jeu:
 - `costume.replace` resolve les costumes depuis `oppw4-data/costumes.generated.json`;
 - `costume.replace` valide tout le batch RDB avant d'appliquer, donc un refus ne laisse pas de remplacement partiel;
 - le template `examples/typescript/big_mom_costume_patch` est execute hors jeu avec payloads factices et enregistre deux remplacements RDB;
-- les mods legacy sans `mod.toml` sont convertis en script TS qui appelle `rdb.replace`;
+- les mods legacy sans `mod.toml` sont convertis en script TS qui appelle `rdb.replace`; les fichiers legacy nommes par hash (`0x.........g1t`) sont resolus automatiquement vers le nom catalogue RDB;
 - `legacyStatus()` compte les remplacements RDB acceptes, pas seulement les fichiers legacy detectes.
 
-Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip`, expose les dossiers depackes comme payload roots, genere le TS legacy quand un zip n'a pas de `mod.toml`, repack le `.zip` original avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. Les zips projet avec `mod.toml` sont charges depuis le cache discovery et leurs payloads sont resolus depuis ce meme cache. Les payload roots restent volontairement disponibles apres le chargement pour les appels de contrats plus tardifs, par exemple depuis une fonction exportee ou un callback. Le repack legacy preserve les entrees existantes, remplace les TS generes invalides/non UTF-8, et reste idempotent: si le TS genere existe deja dans le zip avec le meme contenu, le zip n'est pas reecrit. Les API publiques zip acceptent aussi les chemins relatifs a `mods/` et rejettent les chemins qui sortent de ce root. Le cache discovery ne garde pas de copie archive du package (`legacy.zip`, `.ltsdk.zip`), mais il conserve les fichiers depackes du mod, y compris un `.zip` si ce fichier est un payload legitime. `rdb` ne connait pas les zips; il reste execute via le TS genere ou ecrit par le moddeur.
+Le service `discovery` possede maintenant la responsabilite mod/package: il decouvre les dossiers de mods, depack les `.zip` projet avec `mod.toml` dans le cache pour charger leur projet TS, genere le TS legacy quand un zip n'a pas de `mod.toml`, repack le `.zip` original avec le TS genere, puis fournit les scripts/projets a `ts-vm-embed`. Pour les zips legacy, discovery ne garde pas de copie durable des fichiers modeles/textures dans `.ltsdk-cache/discovery`: le zip original reste le payload archive, et `rdb.replace` peut lire l'entree zip en memoire via `ReplacementSource`. Le repack legacy preserve les entrees existantes, remplace les TS generes invalides/non UTF-8, et reste idempotent: si le TS genere existe deja dans le zip avec le meme contenu, le zip n'est pas reecrit. Les API publiques zip acceptent aussi les chemins relatifs a `mods/` et rejettent les chemins qui sortent de ce root. `rdb` ne depack/repack pas les zips; il execute seulement les remplacements demandes par le TS genere ou ecrit par le moddeur.
 
 Verification locale actuelle: `cargo +nightly-2026-03-06 test` passe avec 44 tests lib et 25 tests contracts. Les commandes README principales ont ete validees avec le toolchain pin: `cargo build --lib`, `cargo run --bin ltsdk-generate-sdk -- <generated-dir>`, `cargo run --bin ltsdk-package -- <dist-dir>` et `cargo run --bin ltsdk-smoke-loader -- <dist-dir>`. Le chemin release/package/smoke passe aussi via `scripts\build-next-dll.ps1 -DistDir <temp-dist> -SkipTests`: generation costume data, build release, package dist, smoke loader, et boot du mod Whitebeard depuis le dist.
 
