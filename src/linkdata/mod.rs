@@ -434,6 +434,9 @@ unsafe extern "system" fn provider_open_path(
         return -1;
     }
     let path = unsafe { CStr::from_ptr(path_utf8) }.to_string_lossy();
+    if crate::ffi::wait_for_oppw4_runtime_ready().is_err() {
+        return 0;
+    }
     with_backend(|backend| unsafe { backend.open_path(&path, out_handle) }).unwrap_or(0)
 }
 

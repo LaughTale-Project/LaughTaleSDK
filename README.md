@@ -61,7 +61,7 @@ Note dépendance locale: tant que `ts-vm-embed` n'est pas publié ou vendorizé,
 
 LTSDK-2.0 expose maintenant un début de shell `sdk.dll` minimal:
 
-- `oppw4_sdk_core_initialize(init)` est le boot principal pour le loader OPPW4 actuel: il initialise les providers LINKDATA/RDB, lance le boot en thread, puis charge les mods sous `game_root/mods/<mod_id>/mod.toml` ou les `.zip` placés sous `game_root/mods/`.
+- `ltsdk_oppw4_initialize(init)` est le boot principal pour le loader OPPW4 actuel: il initialise les providers LINKDATA/RDB, lance le boot en thread, puis charge les mods sous `game_root/mods/<mod_id>/mod.toml` ou les `.zip` placés sous `game_root/mods/`.
 - `ltsdk_core_initialize(init)` reste un boot direct/dev plus simple: il charge depuis `plugin_root` ou `plugin_root/mods` selon le dossier fourni.
 - `ltsdk_core_load_mod_dir(path)` reste disponible pour charger explicitement un dossier de mod; il lit `mod.toml`, résout `entry`, puis charge le projet TypeScript avec `TsVm::load_script_project`.
 - `ltsdk_core_shutdown()` arrête la VM.
@@ -115,7 +115,7 @@ dist/
       whitebeard_moveset.bin
 ```
 
-Le smoke loader charge `dist/plugins/sdk/sdk.dll`, résout `oppw4_sdk_core_initialize`, passe le root jeu/package comme contexte, puis vérifie que le mod TypeScript démarre, que le log frais contient le remplacement Whitebeard, et que le template costume `big_mom_costume_patch` n'est pas packagé par accident.
+Le smoke loader charge `dist/plugins/sdk/sdk.dll`, résout `ltsdk_oppw4_initialize`, passe le root jeu/package comme contexte, puis vérifie que le mod TypeScript démarre, que le log frais contient le remplacement Whitebeard, et que le template costume `big_mom_costume_patch` n'est pas packagé par accident.
 
 ## Utilisation développeur
 

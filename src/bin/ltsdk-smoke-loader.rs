@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
 
     let library = unsafe { Library::new(&dll_path)? };
-    let initialize: Symbol<Initialize> = unsafe { library.get(b"oppw4_sdk_core_initialize")? };
+    let initialize: Symbol<Initialize> = unsafe { library.get(b"ltsdk_oppw4_initialize")? };
     let is_initialized: Symbol<IsInitialized> =
         unsafe { library.get(b"ltsdk_core_is_initialized")? };
     let shutdown: Symbol<Shutdown> = unsafe { library.get(b"ltsdk_core_shutdown")? };
@@ -101,14 +101,14 @@ fn verify_package_layout(dist_dir: &std::path::Path) -> Result<(), Box<dyn Error
 
 fn verify_boot_logs(log_path: &std::path::Path) -> Result<(), Box<dyn Error>> {
     let diagnostics = fs::read_to_string(log_path)?;
-    require_text_contains(&diagnostics, "initialize_runtime load mods done")?;
+    require_text_contains(&diagnostics, "load mods done")?;
     require_text_contains(&diagnostics, "whitebeard replace accepted=true entry=80")?;
 
     let loader_logs = LOADER_LOGS
         .get_or_init(|| Mutex::new(Vec::new()))
         .lock()
         .map_err(|_| "loader log capture lock poisoned")?;
-    require_log_contains(&loader_logs, "LTSDK-2.0 boot scheduled as OPPW4 sdk core")?;
+    require_log_contains(&loader_logs, "LTSDK-2.0 OPPW4 runtime boot scheduled")?;
     Ok(())
 }
 

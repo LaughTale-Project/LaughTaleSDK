@@ -7,7 +7,7 @@ use crate::{LtsdkRuntime, LtsdkRuntimeOptions};
 use std::ffi::{CStr, c_char, c_void};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 pub const LTSDK_LOADER_SDK_ABI_VERSION: u32 = 1;
@@ -105,7 +105,16 @@ impl Default for LoaderSdkInit {
 }
 
 static RUNTIME: OnceLock<Mutex<Option<LtsdkRuntime>>> = OnceLock::new();
+static OPPW4_RUNTIME_BOOT: OnceLock<(Mutex<Oppw4RuntimeBootState>, Condvar)> = OnceLock::new();
 static EVENT_PUMP_RUNNING: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Oppw4RuntimeBootState {
+    Idle,
+    Running,
+    Ready,
+    Failed(i32),
+}
 
 #[derive(Clone, Copy)]
 struct LoaderLogSink {
@@ -124,10 +133,10 @@ pub unsafe extern "system" fn ltsdk_core_initialize(init: *const LoaderSdkInit) 
 
     let cache_dir = cache_dir_from_init(init);
     init_file_log(init);
-    diagnostics::write_log("ltsdk_core_initialize entered");
+    diagnostics::info("ffi", "ltsdk_core_initialize entered");
     let mod_root = string_from_c(init.plugin_root_utf8).map(PathBuf::from);
     set_game_context(init, mod_root.clone());
-    match initialize_runtime(cache_dir, mod_root.as_deref()) {
+    match initialize_ltsdk_runtime(cache_dir, mod_root.as_deref()) {
         Ok(()) => {
             log_to_loader(init, "LTSDK-2.0 initialized");
             LTSDK_OK
@@ -137,7 +146,7 @@ pub unsafe extern "system" fn ltsdk_core_initialize(init: *const LoaderSdkInit) 
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn oppw4_sdk_core_initialize(init: *const LoaderSdkInit) -> i32 {
+pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit) -> i32 {
     let Some(init) = (unsafe { init.as_ref() }) else {
         return LTSDK_ERR_NULL;
     };
@@ -147,7 +156,7 @@ pub unsafe extern "system" fn oppw4_sdk_core_initialize(init: *const LoaderSdkIn
 
     let cache_dir = cache_dir_from_init(init);
     init_file_log(init);
-    diagnostics::write_log("oppw4_sdk_core_initialize entered");
+    diagnostics::info("ffi", "ltsdk_oppw4_initialize entered");
     let mod_root = string_from_c(init.game_root_utf8)
         .map(PathBuf::from)
         .map(|game_root| game_root.join("mods"));
@@ -159,16 +168,20 @@ pub unsafe extern "system" fn oppw4_sdk_core_initialize(init: *const LoaderSdkIn
         log: init.log,
     };
 
-    match spawn_oppw4_boot(cache_dir, mod_root, log_sink) {
+    match start_oppw4_runtime_boot(cache_dir, mod_root, log_sink) {
         Ok(()) => {
-            diagnostics::write_log("oppw4_sdk_core_initialize scheduled boot thread");
-            log_to_loader(init, "LTSDK-2.0 boot scheduled as OPPW4 sdk core");
+            diagnostics::info("ffi", "ltsdk_oppw4_initialize scheduled runtime boot");
+            log_to_loader(init, "LTSDK-2.0 OPPW4 runtime boot scheduled");
             LTSDK_OK
         }
         Err(code) => code,
     }
 }
 
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn oppw4_sdk_core_initialize(init: *const LoaderSdkInit) -> i32 {
+    unsafe { ltsdk_oppw4_initialize(init) }
+}
 fn set_game_context(init: &LoaderSdkInit, mod_root: Option<PathBuf>) {
     let game_root = string_from_c(init.game_root_utf8).map(PathBuf::from);
     let plugin_root = string_from_c(init.plugin_root_utf8).map(PathBuf::from);
@@ -186,31 +199,40 @@ fn set_game_context(init: &LoaderSdkInit, mod_root: Option<PathBuf>) {
 
 fn initialize_linkdata(init: &LoaderSdkInit) {
     let Some(game_root) = string_from_c(init.game_root_utf8).map(PathBuf::from) else {
-        diagnostics::write_log("linkdata backend skipped: game root missing");
+        diagnostics::warn("ffi", "linkdata backend skipped: game root missing");
         return;
     };
     crate::linkdata::initialize(game_root);
     let Some(register) = init.register_file_provider else {
-        diagnostics::write_log("linkdata provider skipped: register_file_provider missing");
+        diagnostics::warn(
+            "ffi",
+            "linkdata provider skipped: register_file_provider missing",
+        );
         return;
     };
     if let Err(error) = crate::linkdata::register_provider(init.host_context, register) {
-        diagnostics::write_log(format!("linkdata provider registration failed: {error}"));
+        diagnostics::error(
+            "ffi",
+            format!("linkdata provider registration failed: {error}"),
+        );
     }
 }
 
 fn initialize_rdb(init: &LoaderSdkInit) {
     let Some(game_root) = string_from_c(init.game_root_utf8).map(PathBuf::from) else {
-        diagnostics::write_log("rdb backend skipped: game root missing");
+        diagnostics::warn("ffi", "rdb backend skipped: game root missing");
         return;
     };
     crate::rdb::initialize(game_root);
     let Some(register) = init.register_file_provider else {
-        diagnostics::write_log("rdb provider skipped: register_file_provider missing");
+        diagnostics::warn(
+            "ffi",
+            "rdb provider skipped: register_file_provider missing",
+        );
         return;
     };
     if let Err(error) = crate::rdb::register_provider(init.host_context, register) {
-        diagnostics::write_log(format!("rdb provider registration failed: {error}"));
+        diagnostics::error("ffi", format!("rdb provider registration failed: {error}"));
     }
 }
 #[unsafe(no_mangle)]
@@ -232,7 +254,10 @@ pub extern "system" fn ltsdk_core_shutdown() -> i32 {
         return LTSDK_ERR_NOT_INITIALIZED;
     };
     match runtime.shutdown() {
-        Ok(()) => LTSDK_OK,
+        Ok(()) => {
+            reset_oppw4_runtime_boot_state();
+            LTSDK_OK
+        }
         Err(_) => LTSDK_ERR_RUNTIME,
     }
 }
@@ -258,48 +283,118 @@ pub unsafe extern "system" fn ltsdk_core_load_mod_dir(mod_dir_utf8: *const c_cha
     }
 }
 
-fn spawn_oppw4_boot(
+fn start_oppw4_runtime_boot(
     cache_dir: PathBuf,
     mod_root: Option<PathBuf>,
     _log_sink: LoaderLogSink,
 ) -> Result<(), i32> {
+    mark_oppw4_runtime_boot_running()?;
     std::thread::Builder::new()
         .name("ltsdk2-boot".to_string())
         .spawn(move || {
             let started = Instant::now();
-            diagnostics::write_log(format!(
-                "boot thread started cache_dir={} mod_root={}",
-                cache_dir.display(),
-                mod_root
-                    .as_ref()
-                    .map(|path| path.display().to_string())
-                    .unwrap_or_else(|| "<none>".to_string())
-            ));
-            match initialize_runtime(cache_dir, mod_root.as_deref()) {
+            diagnostics::info(
+                "boot",
+                format!(
+                    "runtime boot started cache_dir={} mod_root={}",
+                    cache_dir.display(),
+                    mod_root
+                        .as_ref()
+                        .map(|path| path.display().to_string())
+                        .unwrap_or_else(|| "<none>".to_string())
+                ),
+            );
+            let result = initialize_ltsdk_runtime(cache_dir, mod_root.as_deref());
+            match result {
                 Ok(()) => {
-                    diagnostics::write_log(format!(
-                        "boot thread initialized elapsed_ms={}",
-                        started.elapsed().as_millis()
-                    ));
+                    diagnostics::info(
+                        "boot",
+                        format!(
+                            "runtime boot initialized duration_ms={}",
+                            started.elapsed().as_millis()
+                        ),
+                    );
                 }
                 Err(code) => {
-                    diagnostics::write_log(format!(
-                        "boot thread failed code={code} elapsed_ms={}",
-                        started.elapsed().as_millis()
-                    ));
+                    diagnostics::error(
+                        "boot",
+                        format!(
+                            "runtime boot failed code={code} duration_ms={}",
+                            started.elapsed().as_millis()
+                        ),
+                    );
                 }
             }
+            finish_oppw4_runtime_boot(result);
         })
         .map(|_| ())
         .map_err(|error| {
+            finish_oppw4_runtime_boot(Err(LTSDK_ERR_RUNTIME));
             eprintln!("LTSDK failed to spawn boot thread: {error}");
             LTSDK_ERR_RUNTIME
         })
 }
 
-fn initialize_runtime(cache_dir: PathBuf, mod_root: Option<&std::path::Path>) -> Result<(), i32> {
+pub(crate) fn wait_for_oppw4_runtime_ready() -> Result<(), i32> {
+    let Some((lock, cvar)) = OPPW4_RUNTIME_BOOT.get() else {
+        return Ok(());
+    };
+    let mut guard = lock.lock().map_err(|_| LTSDK_ERR_RUNTIME)?;
+    let mut logged_wait = false;
+    loop {
+        match *guard {
+            Oppw4RuntimeBootState::Idle | Oppw4RuntimeBootState::Ready => return Ok(()),
+            Oppw4RuntimeBootState::Failed(code) => return Err(code),
+            Oppw4RuntimeBootState::Running => {
+                if !logged_wait {
+                    diagnostics::info("provider", "waiting for OPPW4 runtime boot");
+                    logged_wait = true;
+                }
+                guard = cvar.wait(guard).map_err(|_| LTSDK_ERR_RUNTIME)?;
+            }
+        }
+    }
+}
+
+fn mark_oppw4_runtime_boot_running() -> Result<(), i32> {
+    let (lock, _) = OPPW4_RUNTIME_BOOT
+        .get_or_init(|| (Mutex::new(Oppw4RuntimeBootState::Idle), Condvar::new()));
+    let mut guard = lock.lock().map_err(|_| LTSDK_ERR_RUNTIME)?;
+    match *guard {
+        Oppw4RuntimeBootState::Running => Err(LTSDK_ERR_ALREADY_INITIALIZED),
+        _ => {
+            *guard = Oppw4RuntimeBootState::Running;
+            Ok(())
+        }
+    }
+}
+
+fn finish_oppw4_runtime_boot(result: Result<(), i32>) {
+    let (lock, cvar) = OPPW4_RUNTIME_BOOT
+        .get_or_init(|| (Mutex::new(Oppw4RuntimeBootState::Idle), Condvar::new()));
+    if let Ok(mut guard) = lock.lock() {
+        *guard = match result {
+            Ok(()) => Oppw4RuntimeBootState::Ready,
+            Err(code) => Oppw4RuntimeBootState::Failed(code),
+        };
+        cvar.notify_all();
+    }
+}
+
+fn reset_oppw4_runtime_boot_state() {
+    if let Some((lock, cvar)) = OPPW4_RUNTIME_BOOT.get() {
+        if let Ok(mut guard) = lock.lock() {
+            *guard = Oppw4RuntimeBootState::Idle;
+            cvar.notify_all();
+        }
+    }
+}
+fn initialize_ltsdk_runtime(
+    cache_dir: PathBuf,
+    mod_root: Option<&std::path::Path>,
+) -> Result<(), i32> {
     let started = Instant::now();
-    diagnostics::write_log("initialize_runtime start");
+    diagnostics::info("runtime", "initialize start");
     let runtime_cell = RUNTIME.get_or_init(|| Mutex::new(None));
     {
         let Ok(guard) = runtime_cell.lock() else {
@@ -311,29 +406,29 @@ fn initialize_runtime(cache_dir: PathBuf, mod_root: Option<&std::path::Path>) ->
     }
 
     let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(cache_dir)).map_err(|error| {
-        diagnostics::write_log(format!("initialize_runtime vm failed error={error}"));
+        diagnostics::error("runtime", format!("vm init failed error={error}"));
         eprintln!("LTSDK failed to initialize: {error}");
         LTSDK_ERR_RUNTIME
     })?;
-    diagnostics::write_log(format!(
-        "initialize_runtime vm ready elapsed_ms={}",
-        started.elapsed().as_millis()
-    ));
+    diagnostics::info(
+        "runtime",
+        format!("vm ready duration_ms={}", started.elapsed().as_millis()),
+    );
     if let Some(mod_root) = mod_root {
         let load_started = Instant::now();
-        diagnostics::write_log(format!(
-            "initialize_runtime load mods root={}",
-            mod_root.display()
-        ));
+        diagnostics::info("runtime", format!("load mods root={}", mod_root.display()));
         runtime.load_mods_from_root(mod_root).map_err(|error| {
-            diagnostics::write_log(format!("initialize_runtime load mods failed error={error}"));
+            diagnostics::error("runtime", format!("load mods failed error={error}"));
             eprintln!("LTSDK failed to load boot mods: {error}");
             LTSDK_ERR_RUNTIME
         })?;
-        diagnostics::write_log(format!(
-            "initialize_runtime load mods done elapsed_ms={}",
-            load_started.elapsed().as_millis()
-        ));
+        diagnostics::info(
+            "runtime",
+            format!(
+                "load mods done duration_ms={}",
+                load_started.elapsed().as_millis()
+            ),
+        );
     }
 
     let Ok(mut guard) = runtime_cell.lock() else {
@@ -344,10 +439,13 @@ fn initialize_runtime(cache_dir: PathBuf, mod_root: Option<&std::path::Path>) ->
         return Err(LTSDK_ERR_ALREADY_INITIALIZED);
     }
     *guard = Some(runtime);
-    diagnostics::write_log(format!(
-        "initialize_runtime stored runtime elapsed_ms={}",
-        started.elapsed().as_millis()
-    ));
+    diagnostics::info(
+        "runtime",
+        format!(
+            "stored runtime duration_ms={}",
+            started.elapsed().as_millis()
+        ),
+    );
     spawn_event_pump();
     Ok(())
 }
@@ -364,7 +462,7 @@ fn spawn_event_pump() {
         .spawn(event_pump)
     {
         EVENT_PUMP_RUNNING.store(false, Ordering::SeqCst);
-        diagnostics::write_log(format!("event pump spawn failed: {error}"));
+        diagnostics::error("events", format!("event pump spawn failed: {error}"));
     }
 }
 
@@ -384,12 +482,12 @@ fn event_pump() {
 
         let runtime_cell = RUNTIME.get_or_init(|| Mutex::new(None));
         let Ok(guard) = runtime_cell.lock() else {
-            diagnostics::write_log("event pump stopped: runtime lock poisoned");
+            diagnostics::error("events", "event pump stopped: runtime lock poisoned");
             EVENT_PUMP_RUNNING.store(false, Ordering::SeqCst);
             return;
         };
         let Some(runtime) = guard.as_ref() else {
-            diagnostics::write_log("event pump stopped: runtime missing");
+            diagnostics::warn("events", "event pump stopped: runtime missing");
             EVENT_PUMP_RUNNING.store(false, Ordering::SeqCst);
             return;
         };
@@ -398,7 +496,7 @@ fn event_pump() {
             frame,
             delta_seconds: delta.as_secs_f32(),
         }) {
-            diagnostics::write_log(format!("game.tick emit failed: {error}"));
+            diagnostics::warn("events", format!("game.tick emit failed: {error}"));
         }
 
         if let Some(active) = game::active_character() {
@@ -414,9 +512,10 @@ fn event_pump() {
                         slot: active.local_player.try_into().unwrap_or(u8::MAX),
                     };
                     if let Err(error) = runtime.emit_player_character_changed(&payload) {
-                        diagnostics::write_log(format!(
-                            "player.characterChanged emit failed: {error}"
-                        ));
+                        diagnostics::warn(
+                            "events",
+                            format!("player.characterChanged emit failed: {error}"),
+                        );
                     }
                 }
                 previous_sequence = active.sequence;
@@ -536,7 +635,7 @@ mod tests {
     }
 
     #[test]
-    fn oppw4_sdk_core_initialize_registers_file_providers() {
+    fn ltsdk_oppw4_initialize_registers_file_providers() {
         let _guard = FFI_TEST_LOCK.lock().expect("ffi test lock");
         unsafe extern "system" fn register_file_provider(
             host_context: *mut c_void,
@@ -576,7 +675,7 @@ mod tests {
             ..LoaderSdkInit::default()
         };
 
-        let init_result = unsafe { oppw4_sdk_core_initialize(&init) };
+        let init_result = unsafe { ltsdk_oppw4_initialize(&init) };
         assert!(wait_until_initialized(Duration::from_secs(5)));
         let shutdown_result = ltsdk_core_shutdown();
         let mut plugin_ids = registrations.lock().expect("registrations lock").clone();
@@ -587,7 +686,7 @@ mod tests {
         assert_eq!(plugin_ids, vec!["ltsdk2.linkdata", "ltsdk2.rdb"]);
     }
     #[test]
-    fn oppw4_sdk_core_initialize_loads_game_root_mods() {
+    fn ltsdk_oppw4_initialize_loads_game_root_mods() {
         let _guard = FFI_TEST_LOCK.lock().expect("ffi test lock");
         let temp = tempdir().expect("temp dir");
         let game_root = temp.path().join("game");
@@ -613,7 +712,7 @@ mod tests {
             ..LoaderSdkInit::default()
         };
 
-        let init_result = unsafe { oppw4_sdk_core_initialize(&init) };
+        let init_result = unsafe { ltsdk_oppw4_initialize(&init) };
         assert!(wait_until_initialized(Duration::from_secs(5)));
         let shutdown_result = ltsdk_core_shutdown();
 

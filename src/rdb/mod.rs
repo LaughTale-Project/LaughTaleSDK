@@ -358,8 +358,27 @@ impl RdbBackend {
             .values()
             .filter_map(|replacement| replacement.virtual_replacement.clone())
             .collect();
+        let replacements = self.assign_virtual_offsets_like_legacy_patcher(replacements);
         self.manager = VirtualManager::new(replacements);
         self.handle_sources.clear();
+    }
+
+    fn assign_virtual_offsets_like_legacy_patcher(
+        &self,
+        mut replacements: Vec<VirtualReplacement>,
+    ) -> Vec<VirtualReplacement> {
+        let Some(game_root) = self.game_root.as_ref() else {
+            return replacements;
+        };
+        let root = rdb_root(game_root);
+        for archive in ARCHIVES {
+            let bin_path = root.join(format!("{archive}.rdb.bin"));
+            let Ok(metadata) = std::fs::metadata(&bin_path) else {
+                continue;
+            };
+            replacements = assign_virtual_bin_offsets(replacements, archive, metadata.len());
+        }
+        replacements
     }
 
     unsafe fn open_path(&mut self, path: &str, out_handle: *mut u64) -> i32 {
@@ -541,6 +560,9 @@ unsafe extern "system" fn provider_open_path(
         return -1;
     }
     let path = unsafe { CStr::from_ptr(path_utf8) }.to_string_lossy();
+    if crate::ffi::wait_for_oppw4_runtime_ready().is_err() {
+        return 0;
+    }
     with_backend(|backend| unsafe { backend.open_path(&path, out_handle) }).unwrap_or(0)
 }
 
@@ -607,6 +629,9 @@ unsafe extern "system" fn provider_patch_read(
         return -1;
     }
     let path = unsafe { CStr::from_ptr(path_utf8) }.to_string_lossy();
+    if crate::ffi::wait_for_oppw4_runtime_ready().is_err() {
+        return 0;
+    }
     with_backend(|backend| unsafe { backend.patch_read(&path, read_offset, buffer, len) })
         .unwrap_or(0)
 }
@@ -713,7 +738,13 @@ mod tests {
         std::fs::create_dir_all(&rdb_root).expect("rdb root");
         let target = "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t";
         let hash = find_catalog_entry(target).expect("catalog target").hash;
-        std::fs::write(rdb_root.join("CharacterEditor.rdb"), fake_rdb(hash)).expect("rdb fixture");
+        std::fs::write(
+            rdb_root.join("CharacterEditor.rdb"),
+            fake_rdb_with_tail(hash, 0x1000, 0x2000),
+        )
+        .expect("rdb fixture");
+        std::fs::write(rdb_root.join("CharacterEditor.rdb.bin"), vec![0; 0x10001])
+            .expect("rdb bin fixture");
         let payload = temp.path().join("hair.g1t");
         std::fs::write(&payload, [1, 2, 3, 4, 5]).expect("payload");
         let mut backend = RdbBackend {
@@ -738,6 +769,13 @@ mod tests {
         assert_eq!(patched, 2);
         assert_eq!(&buffer[0x38..0x40], &5u64.to_le_bytes());
         assert_eq!(&buffer[0x4c..0x50], &0x10000u32.to_le_bytes());
+        assert_eq!(
+            backend
+                .manager
+                .data_read_hits("CharacterEditor", 0x1800, 0x20)[0]
+                .virtual_bin_offset,
+            Some(0x20000)
+        );
     }
 
     #[test]
@@ -814,6 +852,23 @@ mod tests {
         bytes[0x20..0x24].copy_from_slice(b"IDRK");
         bytes[0x28..0x2c].copy_from_slice(&0x30u32.to_le_bytes());
         bytes[0x44..0x48].copy_from_slice(&hash.to_le_bytes());
+        bytes
+    }
+    fn fake_rdb_with_tail(hash: u32, bin_offset: u32, bin_size: u32) -> Vec<u8> {
+        let tail = format!("{bin_offset:x}@{bin_size:x}\0");
+        let tail_len = tail.len();
+        let block_len = 0x30 + tail_len;
+        let mut bytes = vec![0; 0x20 + block_len];
+        bytes[0..8].copy_from_slice(b"_DRK0000");
+        bytes[0x08..0x0c].copy_from_slice(&0x20u32.to_le_bytes());
+        bytes[0x10..0x14].copy_from_slice(&1u32.to_le_bytes());
+        let block = 0x20;
+        bytes[block..block + 4].copy_from_slice(b"IDRK");
+        bytes[block + 0x08..block + 0x0c].copy_from_slice(&(block_len as u32).to_le_bytes());
+        bytes[block + 0x10..block + 0x14].copy_from_slice(&(tail_len as u32).to_le_bytes());
+        bytes[block + 0x18..block + 0x1c].copy_from_slice(&bin_size.to_le_bytes());
+        bytes[block + 0x24..block + 0x28].copy_from_slice(&hash.to_le_bytes());
+        bytes[block + 0x30..block + 0x30 + tail_len].copy_from_slice(tail.as_bytes());
         bytes
     }
 }

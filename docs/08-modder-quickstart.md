@@ -182,7 +182,7 @@ OPPW4/plugins/sdk/ltsdk2.log
 Lignes utiles a chercher:
 
 ```text
-initialize_runtime load mods done
+load mods done
 moveset.replace accepted
 linkdata replace registered
 linkdata virtual open file=LINKDATA_A.BIN

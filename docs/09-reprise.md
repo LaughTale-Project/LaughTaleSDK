@@ -13,7 +13,7 @@ La base est propre et utilisable pour continuer contrat par contrat. Elle n'est 
 ### Runtime et loader
 
 - `sdk.dll` est packagee sous `plugins/sdk/sdk.dll`.
-- `oppw4_sdk_core_initialize` charge les mods depuis `game_root/mods`.
+- `ltsdk_oppw4_initialize` charge les mods depuis `game_root/mods`.
 - `ltsdk_core_initialize` reste disponible pour le boot direct/dev.
 - Le boot initialise les providers LINKDATA/RDB et le runtime `ts-vm-embed` sans bloquer le lancement.
 - Les logs vont dans `plugins/sdk/ltsdk2.log`.
