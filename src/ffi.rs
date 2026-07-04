@@ -192,6 +192,10 @@ fn set_game_context(init: &LoaderSdkInit, mod_root: Option<PathBuf>) {
         payload_roots: Vec::new(),
         payload_archives: Vec::new(),
         host_context: init.host_context as usize,
+        module_base: init.module_base,
+        read_memory: init.read_memory,
+        write_memory: init.write_memory,
+        scan_memory: init.scan_memory,
         game_status: init.game_status,
         active_character: init.active_character,
     });

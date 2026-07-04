@@ -2,6 +2,7 @@
 
 mod character;
 mod costume;
+mod fx;
 mod game;
 mod log;
 mod moveset;
@@ -10,6 +11,7 @@ mod rdb;
 
 pub use character::{CharacterFind, CharacterList};
 pub use costume::{CostumeList, CostumeReplace};
+pub use fx::{FxDisableAura, FxSetAura};
 pub use game::{GameTick, GameTickPayload};
 pub use log::LogInfo;
 pub use moveset::MovesetReplace;
@@ -27,6 +29,8 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<CostumeList>()?
         .typed_function::<CostumeReplace>()?
         .typed_function::<MovesetReplace>()?
+        .typed_function::<FxSetAura>()?
+        .typed_function::<FxDisableAura>()?
         .typed_function::<PlayerCurrent>()?
         .typed_callback::<PlayerCharacterChanged>()?
         .typed_callback::<GameTick>()?;

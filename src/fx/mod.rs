@@ -1,0 +1,180 @@
+//! Runtime FX/aura state driven by TypeScript contracts.
+
+mod arena;
+mod asm;
+mod caves;
+mod data;
+mod detour;
+mod install;
+mod memory;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::thread;
+use std::time::Duration;
+
+use crate::diagnostics;
+
+const WEAPON_AURA_ID_PATTERN: &[u8] = &[0x44, 0x8b, 0x7b, 0x54, 0x41, 0x8b, 0x50, 0x04];
+const WEAPON_AURA_ID_MASK: &[u8] = &[1; 8];
+const AURA_DURATION_PATTERN: &[u8] = &[0xf3, 0x0f, 0x10, 0x9f, 0xe8, 0x02, 0x00, 0x00];
+const AURA_DURATION_MASK: &[u8] = &[1; 8];
+
+static STATE: OnceLock<Mutex<FxState>> = OnceLock::new();
+static INSTALL_WORKER_STARTED: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FxTarget {
+    All,
+    LocalPlayer,
+}
+
+impl FxTarget {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::LocalPlayer => "localPlayer",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FxAuraPlan {
+    pub enabled: bool,
+    pub target: FxTarget,
+    pub effect_id: u32,
+    pub force_effect_id: bool,
+    pub animation_speed: f32,
+    pub loop_start: f32,
+    pub loop_end: f32,
+    pub required_character_ids: Vec<u16>,
+}
+
+impl Default for FxAuraPlan {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            target: FxTarget::All,
+            effect_id: 2830,
+            force_effect_id: true,
+            animation_speed: 0.6,
+            loop_start: 0.1,
+            loop_end: 1.9,
+            required_character_ids: Vec::new(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct FxState {
+    plan: Option<FxAuraPlan>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FxApplyReport {
+    pub installed: Option<bool>,
+}
+
+pub fn set_aura(plan: FxAuraPlan) -> Result<FxApplyReport, String> {
+    let installed = install::apply_plan(&plan)?;
+    let state = state();
+    let mut guard = state
+        .lock()
+        .map_err(|_| "fx state lock poisoned".to_string())?;
+    diagnostics::info(
+        "fx",
+        format!(
+            "aura plan registered enabled={} target={} effect_id={} force={} speed={} loop_start={} loop_end={} required_ids={}",
+            plan.enabled,
+            plan.target.as_str(),
+            plan.effect_id,
+            plan.force_effect_id,
+            plan.animation_speed,
+            plan.loop_start,
+            plan.loop_end,
+            format_required_ids(&plan.required_character_ids)
+        ),
+    );
+    guard.plan = Some(plan);
+    start_install_worker();
+    Ok(FxApplyReport { installed })
+}
+
+pub fn disable_aura() -> Result<FxApplyReport, String> {
+    let mut plan = current_plan().unwrap_or_default();
+    plan.enabled = false;
+    set_aura(plan)
+}
+
+pub fn current_plan() -> Option<FxAuraPlan> {
+    state().lock().ok().and_then(|guard| guard.plan.clone())
+}
+
+pub fn reset_for_test() {
+    if let Ok(mut guard) = state().lock() {
+        *guard = FxState::default();
+    }
+    install::reset_for_test();
+    INSTALL_WORKER_STARTED.store(false, Ordering::Release);
+}
+
+fn state() -> &'static Mutex<FxState> {
+    STATE.get_or_init(|| Mutex::new(FxState::default()))
+}
+
+fn start_install_worker() {
+    if INSTALL_WORKER_STARTED
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+
+    let _ = thread::Builder::new()
+        .name("ltsdk-fx-install".to_string())
+        .spawn(|| {
+            for attempt in 1..=120 {
+                if let Some(plan) = current_plan() {
+                    match install::install_or_update(&plan) {
+                        Ok(true) => {
+                            diagnostics::info("fx", "aura runtime hook installed");
+                            maintain_installed_runtime();
+                            break;
+                        }
+                        Ok(false) => {}
+                        Err(reason) => {
+                            if attempt == 1 || attempt % 20 == 0 {
+                                diagnostics::warn(
+                                    "fx",
+                                    format!(
+                                        "aura runtime install deferred attempt={attempt}: {reason}"
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
+                thread::sleep(Duration::from_millis(250));
+            }
+            INSTALL_WORKER_STARTED.store(false, Ordering::Release);
+        });
+}
+
+fn maintain_installed_runtime() {
+    for _ in 0..1200 {
+        let Some(plan) = current_plan() else {
+            thread::sleep(Duration::from_millis(250));
+            continue;
+        };
+        if let Err(reason) = install::install_or_update(&plan) {
+            diagnostics::warn("fx", format!("aura runtime refresh failed: {reason}"));
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+}
+fn format_required_ids(ids: &[u16]) -> String {
+    if ids.is_empty() {
+        return "any".to_string();
+    }
+    ids.iter().map(u16::to_string).collect::<Vec<_>>().join(",")
+}

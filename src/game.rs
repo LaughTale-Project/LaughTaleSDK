@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 
 use crate::diagnostics;
-use crate::ffi::{HostActiveCharacterFn, HostGameStatusFn, Oppw4ActiveCharacter};
+use crate::ffi::{
+    HostActiveCharacterFn, HostGameStatusFn, HostModuleBaseFn, HostReadMemoryFn, HostScanMemoryFn,
+    HostWriteMemoryFn, Oppw4ActiveCharacter,
+};
 use crate::rdb::ReplacementSource;
 
 #[derive(Clone, Debug, Default)]
@@ -16,6 +19,10 @@ pub struct GameContext {
     pub payload_roots: Vec<PathBuf>,
     pub payload_archives: Vec<PathBuf>,
     pub host_context: usize,
+    pub module_base: Option<HostModuleBaseFn>,
+    pub read_memory: Option<HostReadMemoryFn>,
+    pub write_memory: Option<HostWriteMemoryFn>,
+    pub scan_memory: Option<HostScanMemoryFn>,
     pub game_status: Option<HostGameStatusFn>,
     pub active_character: Option<HostActiveCharacterFn>,
 }

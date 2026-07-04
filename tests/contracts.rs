@@ -1,8 +1,9 @@
 use ltsdk::contracts::{
-    CharacterFind, CharacterList, CostumeList, CostumeReplace, MovesetReplace,
-    PlayerCharacterChanged, PlayerCurrent, RdbReplace,
+    CharacterFind, CharacterList, CostumeList, CostumeReplace, FxDisableAura, FxSetAura,
+    MovesetReplace, PlayerCharacterChanged, PlayerCurrent, RdbReplace,
 };
 use ltsdk::ffi::Oppw4ActiveCharacter;
+use ltsdk::fx;
 use ltsdk::game::{self, GameContext};
 use ltsdk::rdb;
 use ltsdk::runtime::{LtsdkRuntime, LtsdkRuntimeOptions};
@@ -59,6 +60,12 @@ fn generated_sdk_exposes_ltsdk_contracts() {
         "onCharacterChanged(handler: HostEventHandler<\"player.characterChanged\">): void"
     ));
     assert!(sdk.contains("return __ctx.on(\"player.characterChanged\", handler);"));
+    assert!(
+        sdk.contains("type FxSetAuraInput = { effectId?: number | null; preset?: string | null;")
+    );
+    assert!(sdk.contains("export const fx = {"));
+    assert!(sdk.contains("setAura(input: FxSetAuraInput): FxSetAuraOutput"));
+    assert!(sdk.contains("disableAura(input: FxDisableAuraInput): FxDisableAuraOutput"));
     assert!(sdk.contains("export const game = {"));
     assert!(sdk.contains("onTick(handler: HostEventHandler<\"game.tick\">): void"));
     assert!(sdk.contains("return __ctx.on(\"game.tick\", handler);"));
@@ -66,6 +73,11 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(dts.contains("export function list(input: CostumeListInput): CostumeListOutput"));
     assert!(
         dts.contains("export function replace(input: CostumeReplaceInput): CostumeReplaceOutput")
+    );
+    assert!(dts.contains("declare namespace fx"));
+    assert!(dts.contains("export function setAura(input: FxSetAuraInput): FxSetAuraOutput"));
+    assert!(
+        dts.contains("export function disableAura(input: FxDisableAuraInput): FxDisableAuraOutput")
     );
     assert!(dts.contains("declare namespace rdb"));
     assert!(dts.contains("export function replace(input: RdbReplaceInput): RdbReplaceOutput"));
@@ -75,6 +87,81 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     runtime.shutdown().expect("shutdown runtime");
 }
 
+#[test]
+fn fx_set_aura_registers_runtime_plan() {
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
+    fx::reset_for_test();
+
+    let output = FxSetAura::call(
+        serde_json::from_value(json!({
+            "effectId": 2830,
+            "target": "localPlayer",
+            "force": true,
+            "timing": {
+                "speed": 0.6,
+                "loopStart": 0.1,
+                "loopEnd": 1.9
+            },
+            "requiredCharacterIds": [26, 80]
+        }))
+        .unwrap(),
+    )
+    .expect("set aura");
+
+    assert!(output.accepted);
+    assert_eq!(output.effect_id, 2830);
+    assert_eq!(output.target, "localPlayer");
+    assert!(output.installed.is_none());
+    assert!(output.reason.is_none());
+
+    let plan = fx::current_plan().expect("fx plan");
+    assert!(plan.enabled);
+    assert_eq!(plan.effect_id, 2830);
+    assert_eq!(plan.target, fx::FxTarget::LocalPlayer);
+    assert!(plan.force_effect_id);
+    assert_eq!(plan.animation_speed, 0.6);
+    assert_eq!(plan.loop_start, 0.1);
+    assert_eq!(plan.loop_end, 1.9);
+    assert_eq!(plan.required_character_ids, vec![26, 80]);
+}
+
+#[test]
+fn fx_set_aura_accepts_named_preset() {
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
+    fx::reset_for_test();
+
+    let output = FxSetAura::call(
+        serde_json::from_value(json!({
+            "preset": "greenGura",
+            "target": "all"
+        }))
+        .unwrap(),
+    )
+    .expect("set aura preset");
+
+    assert!(output.accepted);
+    assert_eq!(output.effect_id, 2830);
+    assert_eq!(output.target, "all");
+
+    let plan = fx::current_plan().expect("fx plan");
+    assert_eq!(plan.effect_id, 2830);
+    assert_eq!(plan.target, fx::FxTarget::All);
+}
+#[test]
+fn fx_disable_aura_clears_runtime_plan() {
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
+    fx::reset_for_test();
+    FxSetAura::call(serde_json::from_value(json!({ "effectId": 42 })).unwrap()).expect("set aura");
+
+    let output =
+        FxDisableAura::call(serde_json::from_value(json!({})).unwrap()).expect("disable aura");
+
+    assert!(output.accepted);
+    assert!(!fx::current_plan().expect("fx plan after disable").enabled);
+}
 #[test]
 fn character_find_accepts_canonical_id_and_alias() {
     let zoro = CharacterFind::call(serde_json::from_value(json!({ "id": "zoro" })).unwrap())

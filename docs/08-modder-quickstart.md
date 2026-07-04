@@ -137,9 +137,63 @@ costume.replace({
 });
 ```
 
+
+### Helper local `replaceCostumes`
+
+Tant que le SDK genere expose des contrats en namespaces, un mod peut se donner une ergonomie objet sans deplacer la verite hors des contrats:
+
+```ts
+function replaceCostumes(character, slot, patch) {
+  return costume.replace({
+    characterId: character.id,
+    slot,
+    ...patch,
+  });
+}
+
+const whitebeard = character.find("whitebeard").character;
+
+if (whitebeard) {
+  replaceCostumes(whitebeard, "default", {
+    textures: [{ part: "hair", usage: "albedo", payload: "newgate_hair.g1t" }],
+  });
+}
+```
+
+L'objectif API a terme est de rendre cette forme native, par exemple `whitebeard.replaceCostumes(...)`, mais aujourd'hui le contrat stable reste `costume.replace(...)`.
+
 Un template plus complet existe dans `examples/typescript/big_mom_costume_patch/`. Il n'est pas packagé par défaut pour éviter d'installer un faux patch costume dans le jeu. Il est testé hors jeu avec des payloads factices. Si une partie du batch `costume.replace` est invalide, LTSDK refuse le batch avant d'enregistrer des remplacements RDB partiels.
 
+## Mods legacy loose et zip
+
 Les anciens mods loose sans `mod.toml` peuvent aussi etre charges: discovery genere un script interne qui appelle `rdb.replace` pour les fichiers connus. Les fichiers legacy nommes par hash, par exemple `0x26bc2a3d.g1t`, sont supportes par defaut: LTSDK resolve le hash via le catalogue RDB et genere un `target` lisible dans le TS. Les `.zip` sont traites par discovery aussi. Si le zip contient un `mod.toml`, il est depack dans le cache puis charge comme projet TS normal; ses payloads sont resolus depuis ce cache. Si le zip est legacy, un TS legacy peut etre genere, puis le `.zip` original est repack avec ce TS. Discovery ne produit pas de copie `.ltsdk.zip` durable et ne garde pas de copie durable des fichiers modeles/textures dans `.ltsdk-cache/discovery`: `rdb.replace` lit les payloads legacy depuis le zip original quand necessaire. Si le TS genere est deja present et identique, discovery ne reecrit pas le zip; s'il est invalide ou obsolete, il est remplace en preservant les autres fichiers du zip. Un fichier `.zip` contenu dans le mod reste un payload normal apres depack, ce n'est pas une copie package. `rdb` ne depack/repack pas les zips; pour un zip legacy, le contrat peut lire le payload depuis le zip original via une source memoire. Le statut legacy expose le nombre de remplacements RDB acceptes; un fichier detecte mais refuse, par exemple payload vide, ne compte pas comme remplacement applique.
+
+
+## Effets FX
+
+`fx.setAura` pilote le backend aura OPPW4. `target` accepte deux valeurs: `"all"` applique l'effet a tous les owners vus par le hook, `"localPlayer"` attend le provider joueur du loader et limite l'effet au joueur local.
+
+```ts
+const aura = fx.setAura({
+  preset: "greenGura",
+  target: "localPlayer",
+});
+
+log.info({ message: `fx aura accepted=${aura.accepted}` });
+```
+
+Presets disponibles aujourd'hui: `"greenGura"`, `"whitebeardAura"`, `"defaultAura"`. Ces noms pointent pour l'instant vers l'effet valide connu `2830`; ils existent surtout pour eviter d'ecrire un nombre magique dans les mods. Un mod peut encore utiliser `effectId` directement quand un nouvel id est decouvert:
+
+```ts
+fx.setAura({ effectId: 2830, target: "all" });
+```
+
+Pour couper l'aura:
+
+```ts
+const disabled = fx.disableAura({});
+log.info({ message: `fx disabled=${disabled.accepted}` });
+```
 
 ## Lire le joueur courant
 
@@ -155,21 +209,21 @@ log.info({
 
 ## Ecouter les callbacks dans un mod charge en jeu
 
-Les projets charges directement par LTSDK peuvent toujours utiliser `ctx.on`:
+La forme modder propre utilise les helpers generes:
 
 ```ts
-ctx.on("player.characterChanged", event => {
+player.onCharacterChanged(event => {
   log.info({ message: `current=${event.currentCharacterId}` });
 });
 
-ctx.on("game.tick", event => {
+game.onTick(event => {
   if (event.frame % 60 === 0) {
     log.info({ message: `frame=${event.frame}` });
   }
 });
 ```
 
-Le SDK TypeScript genere expose aussi des helpers typés comme `player.onCharacterChanged(...)` et `game.onTick(...)`. Pour l'instant, ces helpers sont generes pour l'edition/typecheck; le boot in-game garde `ctx.on(...)` comme forme runtime la plus directe.
+Les helpers appellent le contexte evenementiel de `ts-vm-embed`. La forme basse niveau `ctx.on("player.characterChanged", ...)` reste disponible si un mod veut parler directement au contexte.
 
 ## Logs
 
@@ -186,6 +240,9 @@ load mods done
 moveset.replace accepted
 linkdata replace registered
 linkdata virtual open file=LINKDATA_A.BIN
+fx aura accepted=true
+aura runtime hook installed
+fx aura disabled=true
 ```
 
 `linkdata virtual open` confirme que le jeu a ouvert l'archive et que LTSDK sert la version reconstruite.
