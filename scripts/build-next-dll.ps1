@@ -36,7 +36,7 @@ function Clear-InstalledSdkPackage {
         return
     }
 
-    $PreservedNames = @(".ltsdk-cache", "ltsdk2.log")
+    $PreservedNames = @()
     Get-ChildItem -LiteralPath $InstallSdkDir -Force | ForEach-Object {
         if ($PreservedNames -notcontains $_.Name) {
             Remove-Item -LiteralPath $_.FullName -Recurse -Force
@@ -81,6 +81,10 @@ try {
         Invoke-Step "clean installed plugins/sdk package files" {
             Clear-InstalledSdkPackage $InstallSdkDir
         }
+        Invoke-Step "drop packaged runtime state" {
+            Remove-Item -LiteralPath (Join-Path $PackagedSdkDir "ltsdk2.log") -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath (Join-Path $PackagedSdkDir ".ltsdk-cache") -Recurse -Force -ErrorAction SilentlyContinue
+        }
         Invoke-Step "install plugins/sdk" {
             Copy-Item -Path (Join-Path $PackagedSdkDir "*") -Destination $InstallSdkDir -Recurse -Force
         }
@@ -92,3 +96,4 @@ try {
 finally {
     Pop-Location
 }
+

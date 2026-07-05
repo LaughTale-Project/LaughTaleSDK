@@ -11,7 +11,7 @@ mod rdb;
 
 pub use character::{CharacterFind, CharacterList};
 pub use costume::{CostumeList, CostumeReplace};
-pub use fx::{FxDisableAura, FxSetAura};
+pub use fx::{FxAdd, FxClear, FxDisableAura, FxSetAura};
 pub use game::{GameTick, GameTickPayload};
 pub use log::LogInfo;
 pub use moveset::MovesetReplace;
@@ -29,6 +29,8 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<CostumeList>()?
         .typed_function::<CostumeReplace>()?
         .typed_function::<MovesetReplace>()?
+        .typed_function::<FxAdd>()?
+        .typed_function::<FxClear>()?
         .typed_function::<FxSetAura>()?
         .typed_function::<FxDisableAura>()?
         .typed_function::<PlayerCurrent>()?

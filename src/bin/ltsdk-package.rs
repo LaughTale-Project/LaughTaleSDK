@@ -39,12 +39,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     runtime.write_sdk_files(&generated_dir)?;
     runtime.shutdown()?;
 
+    let examples_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join("typescript");
     copy_dir(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("examples")
-            .join("typescript")
-            .join("whitebeard_moveset"),
+        &examples_dir.join("whitebeard_moveset"),
         &dist_dir.join("mods").join("whitebeard_moveset"),
+    )?;
+    copy_dir(
+        &examples_dir.join("aura_zoro"),
+        &dist_dir.join("mods").join("aura_zoro"),
     )?;
 
     println!("packaged LTSDK-2.0 to {}", dist_dir.display());

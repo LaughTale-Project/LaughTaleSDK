@@ -1,12 +1,12 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Rel32Patch {
+pub(crate) struct Rel32Patch {
     instruction_offset: usize,
     immediate_offset: usize,
     instruction_len: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Disp32Patch {
+pub(crate) struct Disp32Patch {
     offset: usize,
 }
 
@@ -17,24 +17,24 @@ impl From<usize> for Disp32Patch {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum AbsoluteJumpMode {
+pub(crate) enum AbsoluteJumpMode {
     ClobberRax,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Condition {
+pub(crate) enum Condition {
     Zero,
     NotZero,
     BelowOrEqual,
 }
 
-pub(super) fn emit_absolute_jump(code: &mut Vec<u8>, target: usize, _mode: AbsoluteJumpMode) {
+pub(crate) fn emit_absolute_jump(code: &mut Vec<u8>, target: usize, _mode: AbsoluteJumpMode) {
     code.extend_from_slice(&[0x48, 0xb8]);
     code.extend_from_slice(&(target as u64).to_le_bytes());
     code.extend_from_slice(&[0xff, 0xe0]);
 }
 
-pub(super) fn emit_jump(code: &mut Vec<u8>) -> Rel32Patch {
+pub(crate) fn emit_jump(code: &mut Vec<u8>) -> Rel32Patch {
     let instruction_offset = code.len();
     code.push(0xe9);
     let immediate_offset = code.len();
@@ -46,7 +46,7 @@ pub(super) fn emit_jump(code: &mut Vec<u8>) -> Rel32Patch {
     }
 }
 
-pub(super) fn emit_conditional_jump(code: &mut Vec<u8>, condition: Condition) -> Rel32Patch {
+pub(crate) fn emit_conditional_jump(code: &mut Vec<u8>, condition: Condition) -> Rel32Patch {
     let instruction_offset = code.len();
     code.extend_from_slice(match condition {
         Condition::Zero => &[0x0f, 0x84],
@@ -62,50 +62,50 @@ pub(super) fn emit_conditional_jump(code: &mut Vec<u8>, condition: Condition) ->
     }
 }
 
-pub(super) fn emit_cmp_rip_u32(code: &mut Vec<u8>) -> Disp32Patch {
+pub(crate) fn emit_cmp_rip_u32(code: &mut Vec<u8>) -> Disp32Patch {
     code.extend_from_slice(&[0x83, 0x3d]);
     let patch = emit_disp32_placeholder(code);
     code.push(0x00);
     patch
 }
 
-pub(super) fn emit_inc_rip_u32(code: &mut Vec<u8>) -> Disp32Patch {
+pub(crate) fn emit_inc_rip_u32(code: &mut Vec<u8>) -> Disp32Patch {
     code.extend_from_slice(&[0xff, 0x05]);
     emit_disp32_placeholder(code)
 }
 
-pub(super) fn emit_cmp_edx_rip(code: &mut Vec<u8>) -> Disp32Patch {
+pub(crate) fn emit_cmp_edx_rip(code: &mut Vec<u8>) -> Disp32Patch {
     code.extend_from_slice(&[0x3b, 0x15]);
     emit_disp32_placeholder(code)
 }
 
-pub(super) fn emit_movss_xmm2_rip(code: &mut Vec<u8>) -> Disp32Patch {
+pub(crate) fn emit_movss_xmm2_rip(code: &mut Vec<u8>) -> Disp32Patch {
     code.extend_from_slice(&[0xf3, 0x0f, 0x10, 0x15]);
     emit_disp32_placeholder(code)
 }
 
-pub(super) fn emit_movss_xmm0_rip(code: &mut Vec<u8>) -> Disp32Patch {
+pub(crate) fn emit_movss_xmm0_rip(code: &mut Vec<u8>) -> Disp32Patch {
     code.extend_from_slice(&[0xf3, 0x0f, 0x10, 0x05]);
     emit_disp32_placeholder(code)
 }
 
-pub(super) fn emit_movss_rip_xmm2(code: &mut Vec<u8>) -> Disp32Patch {
+pub(crate) fn emit_movss_rip_xmm2(code: &mut Vec<u8>) -> Disp32Patch {
     code.extend_from_slice(&[0xf3, 0x0f, 0x11, 0x15]);
     emit_disp32_placeholder(code)
 }
 
-pub(super) fn emit_movss_rip_xmm0(code: &mut Vec<u8>) -> Disp32Patch {
+pub(crate) fn emit_movss_rip_xmm0(code: &mut Vec<u8>) -> Disp32Patch {
     code.extend_from_slice(&[0xf3, 0x0f, 0x11, 0x05]);
     emit_disp32_placeholder(code)
 }
 
-pub(super) fn emit_mov_dword_rdi_disp_f32(code: &mut Vec<u8>, disp: u32, value: f32) {
+pub(crate) fn emit_mov_dword_rdi_disp_f32(code: &mut Vec<u8>, disp: u32, value: f32) {
     code.extend_from_slice(&[0xc7, 0x87]);
     code.extend_from_slice(&disp.to_le_bytes());
     code.extend_from_slice(&value.to_bits().to_le_bytes());
 }
 
-pub(super) fn patch_disp32_vec<P>(
+pub(crate) fn patch_disp32_vec<P>(
     code: &mut [u8],
     base: usize,
     patch: P,
@@ -123,7 +123,7 @@ where
     write_i32(code, patch.offset, disp)
 }
 
-pub(super) fn patch_rel32_vec(
+pub(crate) fn patch_rel32_vec(
     code: &mut [u8],
     base: usize,
     patch: Rel32Patch,
@@ -136,7 +136,7 @@ pub(super) fn patch_rel32_vec(
     write_i32(code, patch.immediate_offset, rel)
 }
 
-pub(super) fn write_rel32_jump(
+pub(crate) fn write_rel32_jump(
     code: &mut [u8],
     source: usize,
     instruction_len: usize,

@@ -1,0 +1,4 @@
+id = "aura_zoro_ltsdk2"
+name = "Aura Zoro FX - LTSDK 2.0"
+version = "0.1.0"
+entry = "main.ts"

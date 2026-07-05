@@ -90,6 +90,7 @@ fn verify_package_layout(dist_dir: &std::path::Path) -> Result<(), Box<dyn Error
             .join("whitebeard_moveset")
             .join("mod.toml"),
     )?;
+    require_file(&dist_dir.join("mods").join("aura_zoro").join("mod.toml"))?;
     require_absent(&dist_dir.join("mods").join("big_mom_costume_patch"))?;
 
     let manifest = fs::read_to_string(sdk_dir.join("plugin.toml"))?;

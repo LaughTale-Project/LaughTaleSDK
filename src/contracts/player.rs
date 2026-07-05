@@ -68,6 +68,7 @@ impl HostFunction for PlayerCurrent {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerCharacterChangedPayload {
+    pub id: String,
     pub previous_character_id: Option<String>,
     pub current_character_id: String,
     pub slot: u8,

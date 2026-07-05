@@ -3,13 +3,25 @@ use std::sync::{Mutex, OnceLock};
 use crate::{diagnostics, game};
 
 use super::{
-    AURA_DURATION_MASK, AURA_DURATION_PATTERN, FxAuraPlan, WEAPON_AURA_ID_MASK,
+    AURA_DURATION_MASK, AURA_DURATION_PATTERN, FxAuraPlan, FxTarget, WEAPON_AURA_ID_MASK,
     WEAPON_AURA_ID_PATTERN,
     arena::{self, CaveArena, InlineHook},
     caves, data, detour, memory,
 };
 
 static INSTALL_STATE: OnceLock<Mutex<Option<InstallState>>> = OnceLock::new();
+static LAST_ACTIVE_TRACE: OnceLock<Mutex<Option<ActiveCharacterTrace>>> = OnceLock::new();
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ActiveCharacterTrace {
+    target: String,
+    active_runtime_id: u16,
+    active_alt_id: u16,
+    local_player: usize,
+    source_fx_owner: usize,
+    published_fx_owner: usize,
+    sequence: u64,
+}
 
 struct InstallState {
     data: data::AuraDataPtrs,
@@ -21,7 +33,7 @@ pub(super) fn apply_plan(plan: &FxAuraPlan) -> Result<Option<bool>, String> {
     if let Ok(guard) = install_state().lock() {
         if let Some(state) = guard.as_ref() {
             data::publish_plan(state.data, plan);
-            publish_active_character(state.data);
+            publish_active_character(state.data, plan);
             return Ok(Some(true));
         }
     }
@@ -34,13 +46,13 @@ pub(super) fn install_or_update(plan: &FxAuraPlan) -> Result<bool, String> {
         .map_err(|_| "fx install state lock poisoned".to_string())?;
     if let Some(state) = guard.as_ref() {
         data::publish_plan(state.data, plan);
-        publish_active_character(state.data);
+        publish_active_character(state.data, plan);
         return Ok(true);
     }
 
     let installed = install_now(plan)?;
     data::publish_plan(installed.data, plan);
-    publish_active_character(installed.data);
+    publish_active_character(installed.data, plan);
     *guard = Some(installed);
     Ok(true)
 }
@@ -138,12 +150,58 @@ fn install_now(plan: &FxAuraPlan) -> Result<InstallState, String> {
     })
 }
 
-fn publish_active_character(data: data::AuraDataPtrs) {
+fn publish_active_character(data: data::AuraDataPtrs, plan: &FxAuraPlan) {
     let Some(active) = game::active_character() else {
+        trace_active_character(ActiveCharacterTrace {
+            target: plan.target.label(),
+            active_runtime_id: u16::MAX,
+            active_alt_id: u16::MAX,
+            local_player: 0,
+            source_fx_owner: 0,
+            published_fx_owner: 0,
+            sequence: 0,
+        });
         return;
     };
     data::write_usize(data.local_player, active.local_player);
-    data::write_usize(data.local_player_fx_owner, active.fx_owner);
+
+    let fx_owner = match &plan.target {
+        FxTarget::Character { runtime_id, .. } if active.runtime_id != *runtime_id => 0,
+        _ => active.fx_owner,
+    };
+    data::write_usize(data.local_player_fx_owner, fx_owner);
+    trace_active_character(ActiveCharacterTrace {
+        target: plan.target.label(),
+        active_runtime_id: active.runtime_id,
+        active_alt_id: active.alt_id,
+        local_player: active.local_player,
+        source_fx_owner: active.fx_owner,
+        published_fx_owner: fx_owner,
+        sequence: active.sequence,
+    });
+}
+
+fn trace_active_character(trace: ActiveCharacterTrace) {
+    let Ok(mut guard) = LAST_ACTIVE_TRACE.get_or_init(|| Mutex::new(None)).lock() else {
+        return;
+    };
+    if guard.as_ref() == Some(&trace) {
+        return;
+    }
+    diagnostics::info(
+        "fx",
+        format!(
+            "active character target={} runtime_id={} alt_id={} local_player=0x{:x} source_fx_owner=0x{:x} published_fx_owner=0x{:x} sequence={}",
+            trace.target,
+            trace.active_runtime_id,
+            trace.active_alt_id,
+            trace.local_player,
+            trace.source_fx_owner,
+            trace.published_fx_owner,
+            trace.sequence,
+        ),
+    );
+    *guard = Some(trace);
 }
 
 fn missing_host_memory_api() -> bool {
@@ -157,6 +215,9 @@ fn install_state() -> &'static Mutex<Option<InstallState>> {
 
 pub(super) fn reset_for_test() {
     if let Ok(mut guard) = install_state().lock() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = LAST_ACTIVE_TRACE.get_or_init(|| Mutex::new(None)).lock() {
         *guard = None;
     }
 }

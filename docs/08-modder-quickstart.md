@@ -171,29 +171,27 @@ Les anciens mods loose sans `mod.toml` peuvent aussi etre charges: discovery gen
 
 ## Effets FX
 
-`fx.setAura` pilote le backend aura OPPW4. `target` accepte deux valeurs: `"all"` applique l'effet a tous les owners vus par le hook, `"localPlayer"` attend le provider joueur du loader et limite l'effet au joueur local.
+`fx.add` active un effet OPPW4 avec un nom choisi par le mod. Le nom sert de handle stable pour pouvoir le remplacer ou le couper plus tard avec `fx.clear`. `effectId` est l'id numerique de l'effet; `force` demande au backend de forcer cet id sur le hook FX.
 
 ```ts
-const aura = fx.setAura({
-  preset: "greenGura",
-  target: "localPlayer",
+player.onCharacterChanged(character => {
+  if (character.id === "zoro") {
+    fx.add("aura_zoro", {
+      effectId: 2830,
+      force: true,
+      timing: {
+        speed: 0.6,
+        loopStart: 0.1,
+        loopEnd: 1.9,
+      },
+    });
+  } else {
+    fx.clear("aura_zoro");
+  }
 });
-
-log.info({ message: `fx aura accepted=${aura.accepted}` });
 ```
 
-Presets disponibles aujourd'hui: `"greenGura"`, `"whitebeardAura"`, `"defaultAura"`. Ces noms pointent pour l'instant vers l'effet valide connu `2830`; ils existent surtout pour eviter d'ecrire un nombre magique dans les mods. Un mod peut encore utiliser `effectId` directement quand un nouvel id est decouvert:
-
-```ts
-fx.setAura({ effectId: 2830, target: "all" });
-```
-
-Pour couper l'aura:
-
-```ts
-const disabled = fx.disableAura({});
-log.info({ message: `fx disabled=${disabled.accepted}` });
-```
+Ici `aura_zoro` n'est pas un type special: c'est juste le nom donne par le mod a cet effet actif. La logique de ciblage reste dans le script TypeScript, par exemple via `player.onCharacterChanged`, et le contrat FX reste simple: ajouter ou clear un effet nomme.
 
 ## Lire le joueur courant
 
@@ -240,10 +238,10 @@ load mods done
 moveset.replace accepted
 linkdata replace registered
 linkdata virtual open file=LINKDATA_A.BIN
-fx aura accepted=true
-aura runtime hook installed
-fx aura disabled=true
+effect registered`r`neffect runtime hook installed
 ```
 
 `linkdata virtual open` confirme que le jeu a ouvert l'archive et que LTSDK sert la version reconstruite.
+
+
 

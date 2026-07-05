@@ -17,7 +17,7 @@ unsafe extern "system" {
     ) -> *mut c_void;
 }
 
-pub(super) fn scan(pattern: &[u8], mask: &[u8]) -> Option<usize> {
+pub(crate) fn scan(pattern: &[u8], mask: &[u8]) -> Option<usize> {
     let context = game::context();
     let scan = context.scan_memory?;
     let address = unsafe {
@@ -31,7 +31,7 @@ pub(super) fn scan(pattern: &[u8], mask: &[u8]) -> Option<usize> {
     (address != 0).then_some(address)
 }
 
-pub(super) fn read(address: usize, out: &mut [u8]) -> Result<(), String> {
+pub(crate) fn read(address: usize, out: &mut [u8]) -> Result<(), String> {
     let context = game::context();
     let read = context
         .read_memory
@@ -53,7 +53,7 @@ pub(super) fn read(address: usize, out: &mut [u8]) -> Result<(), String> {
     }
 }
 
-pub(super) fn write(address: usize, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write(address: usize, bytes: &[u8]) -> Result<(), String> {
     let context = game::context();
     let write = context
         .write_memory
@@ -75,13 +75,13 @@ pub(super) fn write(address: usize, bytes: &[u8]) -> Result<(), String> {
     }
 }
 
-pub(super) unsafe fn allocate_near_executable_block(hint: usize, len: usize) -> Option<usize> {
+pub(crate) unsafe fn allocate_near_executable_block(hint: usize, len: usize) -> Option<usize> {
     unsafe { allocate_near(hint, len) }
         .or_else(|| unsafe { allocate_anywhere(len) })
         .map(|memory| memory as usize)
 }
 
-pub(super) unsafe fn write_bytes(address: usize, bytes: &[u8]) {
+pub(crate) unsafe fn write_bytes(address: usize, bytes: &[u8]) {
     unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), address as *mut u8, bytes.len()) };
 }
 

@@ -1,5 +1,5 @@
+use super::FxAuraPlan;
 use super::arena::CaveArena;
-use super::{FxAuraPlan, FxTarget};
 
 #[derive(Clone, Copy)]
 pub(super) struct AuraDataPtrs {
@@ -40,7 +40,7 @@ pub(super) fn publish_plan(data: AuraDataPtrs, plan: &FxAuraPlan) {
     write_u32(data.effect_id, plan.effect_id);
     write_u32(
         data.local_player_filter,
-        u32::from(plan.target == FxTarget::LocalPlayer),
+        u32::from(plan.target.uses_local_player_filter()),
     );
     write_f32(data.speed, plan.animation_speed);
     write_f32(data.loop_start, plan.loop_start);
@@ -72,7 +72,7 @@ fn append_data(code: &mut Vec<u8>, plan: &FxAuraPlan) -> usize {
     code.extend_from_slice(&(plan.enabled as u32).to_le_bytes());
     code.extend_from_slice(&(plan.force_effect_id as u32).to_le_bytes());
     code.extend_from_slice(&plan.effect_id.to_le_bytes());
-    code.extend_from_slice(&((plan.target == FxTarget::LocalPlayer) as u32).to_le_bytes());
+    code.extend_from_slice(&(plan.target.uses_local_player_filter() as u32).to_le_bytes());
     code.extend_from_slice(&0u64.to_le_bytes());
     code.extend_from_slice(&0u64.to_le_bytes());
     code.extend_from_slice(&plan.animation_speed.to_bits().to_le_bytes());

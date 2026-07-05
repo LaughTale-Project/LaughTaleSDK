@@ -1,13 +1,14 @@
-//! Runtime FX/aura state driven by TypeScript contracts.
+//! Runtime effect state driven by TypeScript contracts.
 
-mod arena;
-mod asm;
+pub(crate) mod arena;
+pub(crate) mod asm;
 mod caves;
 mod data;
 mod detour;
 mod install;
-mod memory;
+pub(crate) mod memory;
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
@@ -23,18 +24,24 @@ const AURA_DURATION_MASK: &[u8] = &[1; 8];
 static STATE: OnceLock<Mutex<FxState>> = OnceLock::new();
 static INSTALL_WORKER_STARTED: AtomicBool = AtomicBool::new(false);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FxTarget {
     All,
     LocalPlayer,
+    Character { id: String, runtime_id: u16 },
 }
 
 impl FxTarget {
-    pub fn as_str(self) -> &'static str {
+    pub fn label(&self) -> String {
         match self {
-            Self::All => "all",
-            Self::LocalPlayer => "localPlayer",
+            Self::All => "all".to_string(),
+            Self::LocalPlayer => "localPlayer".to_string(),
+            Self::Character { id, .. } => id.clone(),
         }
+    }
+
+    pub fn uses_local_player_filter(&self) -> bool {
+        matches!(self, Self::LocalPlayer | Self::Character { .. })
     }
 }
 
@@ -68,6 +75,8 @@ impl Default for FxAuraPlan {
 #[derive(Default)]
 struct FxState {
     plan: Option<FxAuraPlan>,
+    active_effects: BTreeMap<String, FxAuraPlan>,
+    active_order: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +85,11 @@ pub struct FxApplyReport {
 }
 
 pub fn set_aura(plan: FxAuraPlan) -> Result<FxApplyReport, String> {
+    add_effect("__legacy_aura", plan)
+}
+
+pub fn add_effect(name: impl Into<String>, plan: FxAuraPlan) -> Result<FxApplyReport, String> {
+    let name = normalize_effect_name(name.into())?;
     let installed = install::apply_plan(&plan)?;
     let state = state();
     let mut guard = state
@@ -84,9 +98,9 @@ pub fn set_aura(plan: FxAuraPlan) -> Result<FxApplyReport, String> {
     diagnostics::info(
         "fx",
         format!(
-            "aura plan registered enabled={} target={} effect_id={} force={} speed={} loop_start={} loop_end={} required_ids={}",
+            "effect registered enabled={} target={} effect_id={} force={} speed={} loop_start={} loop_end={} required_ids={}",
             plan.enabled,
-            plan.target.as_str(),
+            plan.target.label(),
             plan.effect_id,
             plan.force_effect_id,
             plan.animation_speed,
@@ -95,15 +109,48 @@ pub fn set_aura(plan: FxAuraPlan) -> Result<FxApplyReport, String> {
             format_required_ids(&plan.required_character_ids)
         ),
     );
+    guard.active_effects.insert(name.clone(), plan.clone());
+    guard.active_order.retain(|entry| entry != &name);
+    guard.active_order.push(name.clone());
     guard.plan = Some(plan);
     start_install_worker();
     Ok(FxApplyReport { installed })
 }
 
+pub fn clear_effect(name: &str) -> Result<FxApplyReport, String> {
+    let name = normalize_effect_name(name.to_string())?;
+    let state = state();
+    let mut guard = state
+        .lock()
+        .map_err(|_| "fx state lock poisoned".to_string())?;
+    guard.active_effects.remove(&name);
+    guard.active_order.retain(|entry| entry != &name);
+
+    let next_plan = guard
+        .active_order
+        .last()
+        .and_then(|entry| guard.active_effects.get(entry))
+        .cloned();
+    let plan = match next_plan {
+        Some(plan) => plan,
+        None => {
+            let mut disabled = guard.plan.clone().unwrap_or_default();
+            disabled.enabled = false;
+            disabled
+        }
+    };
+    drop(guard);
+
+    let installed = install::apply_plan(&plan)?;
+    let mut guard = state
+        .lock()
+        .map_err(|_| "fx state lock poisoned".to_string())?;
+    guard.plan = Some(plan);
+    Ok(FxApplyReport { installed })
+}
+
 pub fn disable_aura() -> Result<FxApplyReport, String> {
-    let mut plan = current_plan().unwrap_or_default();
-    plan.enabled = false;
-    set_aura(plan)
+    clear_effect("__legacy_aura")
 }
 
 pub fn current_plan() -> Option<FxAuraPlan> {
@@ -137,7 +184,7 @@ fn start_install_worker() {
                 if let Some(plan) = current_plan() {
                     match install::install_or_update(&plan) {
                         Ok(true) => {
-                            diagnostics::info("fx", "aura runtime hook installed");
+                            diagnostics::info("fx", "effect runtime hook installed");
                             maintain_installed_runtime();
                             break;
                         }
@@ -147,7 +194,7 @@ fn start_install_worker() {
                                 diagnostics::warn(
                                     "fx",
                                     format!(
-                                        "aura runtime install deferred attempt={attempt}: {reason}"
+                                        "effect runtime install deferred attempt={attempt}: {reason}"
                                     ),
                                 );
                             }
@@ -167,11 +214,19 @@ fn maintain_installed_runtime() {
             continue;
         };
         if let Err(reason) = install::install_or_update(&plan) {
-            diagnostics::warn("fx", format!("aura runtime refresh failed: {reason}"));
+            diagnostics::warn("fx", format!("effect runtime refresh failed: {reason}"));
         }
         thread::sleep(Duration::from_millis(250));
     }
 }
+fn normalize_effect_name(name: String) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("effect name is empty".to_string());
+    }
+    Ok(name.to_string())
+}
+
 fn format_required_ids(ids: &[u16]) -> String {
     if ids.is_empty() {
         return "any".to_string();

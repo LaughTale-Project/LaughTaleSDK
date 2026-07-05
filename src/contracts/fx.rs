@@ -1,4 +1,8 @@
-use crate::fx::{self, FxAuraPlan, FxTarget};
+use crate::{
+    data::find_character,
+    diagnostics,
+    fx::{self, FxAuraPlan, FxTarget},
+};
 use serde::{Deserialize, Serialize};
 use ts_embed_vm::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 
@@ -12,13 +16,129 @@ pub struct FxAuraTimingInput {
 
 #[derive(Debug, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct FxEffectInput {
+    pub effect_id: u32,
+    pub force: Option<bool>,
+    pub timing: Option<FxAuraTimingInput>,
+}
+
+#[derive(Debug, Deserialize, TsSchema)]
+pub struct FxAddInput(pub String, pub FxEffectInput);
+
+#[derive(Debug, Serialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FxAddOutput {
+    pub accepted: bool,
+    pub name: String,
+    pub effect_id: u32,
+    pub installed: Option<bool>,
+    pub reason: Option<String>,
+}
+
+pub struct FxAdd;
+
+impl HostContract for FxAdd {
+    const NAME: &'static str = "fx.add";
+
+    fn schema() -> Schema {
+        FxAddInput::schema()
+    }
+
+    fn kind() -> HostContractKind {
+        HostContractKind::Function
+    }
+}
+
+impl HostFunction for FxAdd {
+    type Input = FxAddInput;
+    type Output = FxAddOutput;
+
+    fn call(input: Self::Input) -> Result<Self::Output, VmError> {
+        let FxAddInput(name, config) = input;
+        let effect_id = config.effect_id;
+        diagnostics::info(
+            "fx",
+            format!("fx.add called name={name} effect_id={effect_id}"),
+        );
+        let mut plan = FxAuraPlan {
+            effect_id,
+            target: FxTarget::All,
+            force_effect_id: config.force.unwrap_or(true),
+            required_character_ids: Vec::new(),
+            ..FxAuraPlan::default()
+        };
+        apply_timing(&mut plan, config.timing);
+        match fx::add_effect(name.clone(), plan) {
+            Ok(report) => Ok(FxAddOutput {
+                accepted: true,
+                name,
+                effect_id,
+                installed: report.installed,
+                reason: None,
+            }),
+            Err(reason) => Ok(FxAddOutput {
+                accepted: false,
+                name,
+                effect_id,
+                installed: None,
+                reason: Some(reason),
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FxClearOutput {
+    pub accepted: bool,
+    pub name: String,
+    pub installed: Option<bool>,
+    pub reason: Option<String>,
+}
+
+pub struct FxClear;
+
+impl HostContract for FxClear {
+    const NAME: &'static str = "fx.clear";
+
+    fn schema() -> Schema {
+        String::schema()
+    }
+
+    fn kind() -> HostContractKind {
+        HostContractKind::Function
+    }
+}
+
+impl HostFunction for FxClear {
+    type Input = String;
+    type Output = FxClearOutput;
+
+    fn call(name: Self::Input) -> Result<Self::Output, VmError> {
+        diagnostics::info("fx", format!("fx.clear called name={name}"));
+        match fx::clear_effect(&name) {
+            Ok(report) => Ok(FxClearOutput {
+                accepted: true,
+                name,
+                installed: report.installed,
+                reason: None,
+            }),
+            Err(reason) => Ok(FxClearOutput {
+                accepted: false,
+                name,
+                installed: None,
+                reason: Some(reason),
+            }),
+        }
+    }
+}
+#[derive(Debug, Deserialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct FxSetAuraInput {
-    pub effect_id: Option<u32>,
-    pub preset: Option<String>,
+    pub effect_id: u32,
     pub target: Option<String>,
     pub force: Option<bool>,
     pub timing: Option<FxAuraTimingInput>,
-    pub required_character_ids: Option<Vec<u16>>,
 }
 
 #[derive(Debug, Serialize, TsSchema)]
@@ -50,18 +170,7 @@ impl HostFunction for FxSetAura {
     type Output = FxSetAuraOutput;
 
     fn call(input: Self::Input) -> Result<Self::Output, VmError> {
-        let effect_id = match resolve_effect_id(input.effect_id, input.preset.as_deref()) {
-            Ok(effect_id) => effect_id,
-            Err(reason) => {
-                return Ok(FxSetAuraOutput {
-                    accepted: false,
-                    effect_id: input.effect_id.unwrap_or_default(),
-                    target: input.target.unwrap_or_else(|| "all".to_string()),
-                    installed: None,
-                    reason: Some(reason),
-                });
-            }
-        };
+        let effect_id = input.effect_id;
         let target = match parse_target(input.target.as_deref()) {
             Ok(target) => target,
             Err(reason) => {
@@ -76,29 +185,19 @@ impl HostFunction for FxSetAura {
         };
         let mut plan = FxAuraPlan {
             effect_id,
-            target,
+            target: target.clone(),
             force_effect_id: input.force.unwrap_or(true),
-            required_character_ids: input.required_character_ids.unwrap_or_default(),
+            required_character_ids: required_character_ids(&target),
             ..FxAuraPlan::default()
         };
-        if let Some(timing) = input.timing {
-            if let Some(speed) = timing.speed {
-                plan.animation_speed = speed;
-            }
-            if let Some(loop_start) = timing.loop_start {
-                plan.loop_start = loop_start;
-            }
-            if let Some(loop_end) = timing.loop_end {
-                plan.loop_end = loop_end;
-            }
-        }
+        apply_timing(&mut plan, input.timing);
         let report = match fx::set_aura(plan.clone()) {
             Ok(report) => report,
             Err(reason) => {
                 return Ok(FxSetAuraOutput {
                     accepted: false,
                     effect_id,
-                    target: target.as_str().to_string(),
+                    target: target.label(),
                     installed: None,
                     reason: Some(reason),
                 });
@@ -107,7 +206,7 @@ impl HostFunction for FxSetAura {
         Ok(FxSetAuraOutput {
             accepted: true,
             effect_id: plan.effect_id,
-            target: target.as_str().to_string(),
+            target: target.label(),
             installed: report.installed,
             reason: None,
         })
@@ -159,21 +258,44 @@ impl HostFunction for FxDisableAura {
     }
 }
 
-fn resolve_effect_id(effect_id: Option<u32>, preset: Option<&str>) -> Result<u32, String> {
-    if let Some(effect_id) = effect_id {
-        return Ok(effect_id);
-    }
-
-    match preset.unwrap_or("defaultAura") {
-        "greenGura" | "whitebeardAura" | "defaultAura" => Ok(2830),
-        other => Err(format!("unknown fx preset: {other}")),
+fn apply_timing(plan: &mut FxAuraPlan, timing: Option<FxAuraTimingInput>) {
+    if let Some(timing) = timing {
+        if let Some(speed) = timing.speed {
+            plan.animation_speed = speed;
+        }
+        if let Some(loop_start) = timing.loop_start {
+            plan.loop_start = loop_start;
+        }
+        if let Some(loop_end) = timing.loop_end {
+            plan.loop_end = loop_end;
+        }
     }
 }
 
 fn parse_target(target: Option<&str>) -> Result<FxTarget, String> {
-    match target.unwrap_or("all") {
+    let target = target.unwrap_or("all").trim();
+    match target {
         "all" => Ok(FxTarget::All),
         "localPlayer" => Ok(FxTarget::LocalPlayer),
-        other => Err(format!("unknown fx target: {other}")),
+        character_id => {
+            let character = find_character(character_id)
+                .ok_or_else(|| format!("unknown fx target character: {character_id}"))?;
+            let runtime_id = character.runtime_id.ok_or_else(|| {
+                format!("fx target character has no runtime id: {}", character.id)
+            })?;
+            let runtime_id = u16::try_from(runtime_id)
+                .map_err(|_| format!("fx target runtime id out of range: {runtime_id}"))?;
+            Ok(FxTarget::Character {
+                id: character.id,
+                runtime_id,
+            })
+        }
+    }
+}
+
+fn required_character_ids(target: &FxTarget) -> Vec<u16> {
+    match target {
+        FxTarget::Character { runtime_id, .. } => vec![*runtime_id],
+        _ => Vec::new(),
     }
 }

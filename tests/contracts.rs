@@ -1,6 +1,6 @@
 use ltsdk::contracts::{
-    CharacterFind, CharacterList, CostumeList, CostumeReplace, FxDisableAura, FxSetAura,
-    MovesetReplace, PlayerCharacterChanged, PlayerCurrent, RdbReplace,
+    CharacterFind, CharacterList, CostumeList, CostumeReplace, FxAdd, FxClear, FxDisableAura,
+    FxSetAura, MovesetReplace, PlayerCharacterChanged, PlayerCurrent, RdbReplace,
 };
 use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::fx;
@@ -60,10 +60,13 @@ fn generated_sdk_exposes_ltsdk_contracts() {
         "onCharacterChanged(handler: HostEventHandler<\"player.characterChanged\">): void"
     ));
     assert!(sdk.contains("return __ctx.on(\"player.characterChanged\", handler);"));
-    assert!(
-        sdk.contains("type FxSetAuraInput = { effectId?: number | null; preset?: string | null;")
-    );
+    assert!(sdk.contains("type FxEffectInput = { effectId: number; force?: boolean | null;"));
+    assert!(sdk.contains("type FxAddInput = [string, FxEffectInput];"));
+    assert!(sdk.contains("type FxClearOutput = { accepted: boolean; name: string; installed?: boolean | null; reason?: string | null; };"));
+    assert!(sdk.contains("type FxSetAuraInput = { effectId: number; target?: string | null;"));
     assert!(sdk.contains("export const fx = {"));
+    assert!(sdk.contains("add(input: FxAddInput): FxAddOutput"));
+    assert!(sdk.contains("clear(input: string): FxClearOutput"));
     assert!(sdk.contains("setAura(input: FxSetAuraInput): FxSetAuraOutput"));
     assert!(sdk.contains("disableAura(input: FxDisableAuraInput): FxDisableAuraOutput"));
     assert!(sdk.contains("export const game = {"));
@@ -75,6 +78,8 @@ fn generated_sdk_exposes_ltsdk_contracts() {
         dts.contains("export function replace(input: CostumeReplaceInput): CostumeReplaceOutput")
     );
     assert!(dts.contains("declare namespace fx"));
+    assert!(dts.contains("export function add(input: FxAddInput): FxAddOutput"));
+    assert!(dts.contains("export function clear(input: string): FxClearOutput"));
     assert!(dts.contains("export function setAura(input: FxSetAuraInput): FxSetAuraOutput"));
     assert!(
         dts.contains("export function disableAura(input: FxDisableAuraInput): FxDisableAuraOutput")
@@ -87,6 +92,52 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     runtime.shutdown().expect("shutdown runtime");
 }
 
+#[test]
+fn fx_add_and_clear_named_effect() {
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
+    fx::reset_for_test();
+
+    let output = FxAdd::call(
+        serde_json::from_value(json!([
+            "aura_zoro",
+            {
+                "effectId": 2830,
+                "force": true,
+                "timing": {
+                    "speed": 0.6,
+                    "loopStart": 0.1,
+                    "loopEnd": 1.9
+                }
+            }
+        ]))
+        .unwrap(),
+    )
+    .expect("add named effect");
+
+    assert!(output.accepted);
+    assert_eq!(output.name, "aura_zoro");
+    assert_eq!(output.effect_id, 2830);
+    assert!(output.installed.is_none());
+    assert!(output.reason.is_none());
+
+    let plan = fx::current_plan().expect("fx plan");
+    assert!(plan.enabled);
+    assert_eq!(plan.effect_id, 2830);
+    assert_eq!(plan.target, fx::FxTarget::All);
+    assert!(plan.force_effect_id);
+    assert_eq!(plan.animation_speed, 0.6);
+    assert_eq!(plan.loop_start, 0.1);
+    assert_eq!(plan.loop_end, 1.9);
+    assert!(plan.required_character_ids.is_empty());
+
+    let cleared = FxClear::call(serde_json::from_value(json!("aura_zoro")).unwrap())
+        .expect("clear named effect");
+
+    assert!(cleared.accepted);
+    assert_eq!(cleared.name, "aura_zoro");
+    assert!(!fx::current_plan().expect("fx plan after clear").enabled);
+}
 #[test]
 fn fx_set_aura_registers_runtime_plan() {
     let _guard = test_lock();
@@ -102,8 +153,7 @@ fn fx_set_aura_registers_runtime_plan() {
                 "speed": 0.6,
                 "loopStart": 0.1,
                 "loopEnd": 1.9
-            },
-            "requiredCharacterIds": [26, 80]
+            }
         }))
         .unwrap(),
     )
@@ -123,31 +173,38 @@ fn fx_set_aura_registers_runtime_plan() {
     assert_eq!(plan.animation_speed, 0.6);
     assert_eq!(plan.loop_start, 0.1);
     assert_eq!(plan.loop_end, 1.9);
-    assert_eq!(plan.required_character_ids, vec![26, 80]);
+    assert!(plan.required_character_ids.is_empty());
 }
 
 #[test]
-fn fx_set_aura_accepts_named_preset() {
+fn fx_set_aura_accepts_character_target() {
     let _guard = test_lock();
     game::set_context(GameContext::default());
     fx::reset_for_test();
 
     let output = FxSetAura::call(
         serde_json::from_value(json!({
-            "preset": "greenGura",
-            "target": "all"
+            "effectId": 2830,
+            "target": "zoro"
         }))
         .unwrap(),
     )
-    .expect("set aura preset");
+    .expect("set aura character target");
 
     assert!(output.accepted);
     assert_eq!(output.effect_id, 2830);
-    assert_eq!(output.target, "all");
+    assert_eq!(output.target, "zoro");
 
     let plan = fx::current_plan().expect("fx plan");
     assert_eq!(plan.effect_id, 2830);
-    assert_eq!(plan.target, fx::FxTarget::All);
+    assert_eq!(
+        plan.target,
+        fx::FxTarget::Character {
+            id: "zoro".to_string(),
+            runtime_id: 1
+        }
+    );
+    assert_eq!(plan.required_character_ids, vec![1]);
 }
 #[test]
 fn fx_disable_aura_clears_runtime_plan() {
@@ -604,6 +661,7 @@ export function observed() {
         .vm()
         .emit_callback::<PlayerCharacterChanged>(
             &serde_json::from_value(json!({
+                "id": "zoro",
                 "previousCharacterId": null,
                 "currentCharacterId": "zoro",
                 "slot": 0
@@ -663,6 +721,7 @@ export function bootStatus() {
         .vm()
         .emit_callback::<PlayerCharacterChanged>(
             &serde_json::from_value(json!({
+                "id": "zoro",
                 "previousCharacterId": null,
                 "currentCharacterId": "zoro",
                 "slot": 0

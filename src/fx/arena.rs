@@ -1,23 +1,23 @@
 use super::{asm, memory};
 
-pub(super) const CAVE_ARENA_SIZE: usize = 0x10000;
+pub(crate) const CAVE_ARENA_SIZE: usize = 0x10000;
 
-pub(super) struct CodeCave {
-    pub(super) entry: usize,
+pub(crate) struct CodeCave {
+    pub(crate) entry: usize,
 }
 
-pub(super) struct InlineHook {
-    pub(super) trampoline: usize,
+pub(crate) struct InlineHook {
+    pub(crate) trampoline: usize,
 }
 
-pub(super) struct CaveArena {
-    pub(super) base: usize,
+pub(crate) struct CaveArena {
+    pub(crate) base: usize,
     cursor: usize,
     size: usize,
 }
 
 impl CaveArena {
-    pub(super) fn new(hint: usize) -> Result<Self, String> {
+    pub(crate) fn new(hint: usize) -> Result<Self, String> {
         let base = unsafe { memory::allocate_near_executable_block(hint, CAVE_ARENA_SIZE) }
             .ok_or_else(|| "VirtualAlloc failed for aura cave arena".to_string())?;
         Ok(Self {
@@ -27,13 +27,13 @@ impl CaveArena {
         })
     }
 
-    pub(super) fn alloc(&mut self, bytes: &[u8], alignment: usize) -> Result<usize, String> {
+    pub(crate) fn alloc(&mut self, bytes: &[u8], alignment: usize) -> Result<usize, String> {
         let address = self.reserve(bytes.len(), alignment)?;
         unsafe { memory::write_bytes(address, bytes) };
         Ok(address)
     }
 
-    pub(super) fn reserve(&mut self, len: usize, alignment: usize) -> Result<usize, String> {
+    pub(crate) fn reserve(&mut self, len: usize, alignment: usize) -> Result<usize, String> {
         self.cursor = align_up(self.cursor, alignment.max(1));
         let end = self
             .cursor
@@ -51,13 +51,13 @@ impl CaveArena {
         Ok(address)
     }
 
-    pub(super) fn write_at(&self, address: usize, bytes: &[u8]) {
+    pub(crate) fn write_at(&self, address: usize, bytes: &[u8]) {
         unsafe { memory::write_bytes(address, bytes) };
     }
 }
 
 impl InlineHook {
-    pub(super) unsafe fn install(
+    pub(crate) unsafe fn install(
         arena: &mut CaveArena,
         site: usize,
         detour: usize,
@@ -86,7 +86,7 @@ impl InlineHook {
     }
 }
 
-pub(super) unsafe fn patch_jump(
+pub(crate) unsafe fn patch_jump(
     site: usize,
     target: usize,
     overwrite_len: usize,

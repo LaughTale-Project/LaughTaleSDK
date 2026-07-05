@@ -240,13 +240,12 @@ fn single_payload_match(payload: &str, matches: Vec<PathBuf>) -> Result<Option<P
 #[must_use]
 pub fn active_character() -> Option<Oppw4ActiveCharacter> {
     let context = context();
-    let active_character = context.active_character?;
-    let mut output = Oppw4ActiveCharacter::default();
-    let code = unsafe { active_character(context.host_context as *mut _, &mut output) };
-    if code == 0 {
-        Some(output)
-    } else {
-        diagnostics::write_log(format!("active_character provider failed code={code}"));
-        None
+    if let Some(active_character) = context.active_character {
+        let mut output = Oppw4ActiveCharacter::default();
+        let code = unsafe { active_character(context.host_context as *mut _, &mut output) };
+        if code == 0 && output.runtime_id != u16::MAX {
+            return Some(output);
+        }
     }
+    crate::active_character::snapshot()
 }

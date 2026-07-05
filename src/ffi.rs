@@ -163,6 +163,7 @@ pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit)
     set_game_context(init, mod_root.clone());
     initialize_linkdata(init);
     initialize_rdb(init);
+    crate::active_character::start();
     let log_sink = LoaderLogSink {
         host_context: init.host_context as usize,
         log: init.log,
@@ -477,6 +478,7 @@ fn event_pump() {
     let mut previous_character_id: Option<String> = None;
     let mut previous_sequence = 0u64;
     let mut last_tick = Instant::now();
+    let mut no_active_frames = 0u64;
 
     loop {
         std::thread::sleep(Duration::from_millis(16));
@@ -504,6 +506,7 @@ fn event_pump() {
         }
 
         if let Some(active) = game::active_character() {
+            no_active_frames = 0;
             let runtime_id = u32::from(active.runtime_id);
             let current_character_id =
                 crate::data::find_character_by_runtime_id(runtime_id).map(|character| character.id);
@@ -511,10 +514,22 @@ fn event_pump() {
             {
                 if let Some(current_character_id) = current_character_id.clone() {
                     let payload = PlayerCharacterChangedPayload {
+                        id: current_character_id.clone(),
                         previous_character_id: previous_character_id.clone(),
                         current_character_id,
                         slot: active.local_player.try_into().unwrap_or(u8::MAX),
                     };
+                    diagnostics::info(
+                        "events",
+                        format!(
+                            "player.characterChanged emit id={} previous={} slot={} runtime_id={} sequence={}",
+                            payload.current_character_id,
+                            payload.previous_character_id.as_deref().unwrap_or("none"),
+                            payload.slot,
+                            runtime_id,
+                            active.sequence
+                        ),
+                    );
                     if let Err(error) = runtime.emit_player_character_changed(&payload) {
                         diagnostics::warn(
                             "events",
@@ -524,6 +539,14 @@ fn event_pump() {
                 }
                 previous_sequence = active.sequence;
                 previous_character_id = current_character_id;
+            }
+        } else {
+            no_active_frames = no_active_frames.saturating_add(1);
+            if no_active_frames == 1 || no_active_frames % 300 == 0 {
+                diagnostics::warn(
+                    "events",
+                    format!("active character provider returned none frames={no_active_frames}"),
+                );
             }
         }
     }

@@ -4,6 +4,7 @@
 //! OPPW4 contracts, their TypeScript schemas, and a tiny data surface that lets
 //! those contracts be exercised before the real game adapters arrive.
 
+pub mod active_character;
 pub mod contracts;
 pub mod data;
 pub mod diagnostics;
