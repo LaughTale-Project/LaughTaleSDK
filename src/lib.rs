@@ -1,4 +1,4 @@
-//! LTSDK-2.0: thin OPPW4 contract layer over `ts-vm-embed`.
+//! LTSDK-2.0: thin OPPW4 contract layer over `RustTS`.
 //!
 //! The crate intentionally keeps runtime code small. The value lives in named
 //! OPPW4 contracts, their TypeScript schemas, and a tiny data surface that lets

@@ -48,7 +48,7 @@ Ils doivent inspirer les premiers contrats LTSDK-2.0.
 - les domaines doivent être explicites: `character`, `moveset`, `player`, etc.
 - les scripts ne doivent pas dépendre de globals ad hoc
 
-À traduire via `ts-vm-embed`:
+À traduire via `RustTS`:
 
 - `HostFunction` pour les fonctions
 - `HostCallback` pour les events
@@ -76,12 +76,12 @@ Les anciens `[uses] plugins = [...]` peuvent rester une inspiration, mais LTSDK-
 
 ### Bridge QuickJS maison
 
-À remplacer par `ts-vm-embed`.
+À remplacer par `RustTS`.
 
 Raison:
 
-- `ts-vm-embed` possède déjà le pipeline TypeScript -> JS -> QuickJS.
-- `ts-vm-embed` possède déjà les callbacks, le registry et la génération SDK.
+- `RustTS` possède déjà le pipeline TypeScript -> JS -> QuickJS.
+- `RustTS` possède déjà les callbacks, le registry et la génération SDK.
 - maintenir un second bridge serait une dette immédiate.
 
 ### Schema system maison
@@ -124,7 +124,7 @@ L'ancien workspace mélange:
 
 LTSDK-2.0 doit d'abord construire une verticale mince.
 
-## À réécrire via `ts-vm-embed`
+## À réécrire via `RustTS`
 
 ### `character.find(...)`
 

@@ -51,7 +51,7 @@ Domaines à récupérer conceptuellement:
 - `mission`
 - `difficulty`
 
-Ces domaines peuvent devenir des contrats `ts-vm-embed` au lieu d'un service registry interne lourd.
+Ces domaines peuvent devenir des contrats `RustTS` au lieu d'un service registry interne lourd.
 
 ## À jeter
 
@@ -72,7 +72,7 @@ LTSDK-2.0 doit démarrer avec moins de frontières.
 
 ### Registry interne trop abstrait
 
-Le registry utile pour les scripts existe déjà dans `ts-vm-embed`.
+Le registry utile pour les scripts existe déjà dans `RustTS`.
 
 À éviter en V0:
 
@@ -83,7 +83,7 @@ Le registry utile pour les scripts existe déjà dans `ts-vm-embed`.
 
 ### VM engine interne
 
-À remplacer par `ts-vm-embed`.
+À remplacer par `RustTS`.
 
 LTSDK-2.0 ne doit pas contenir:
 

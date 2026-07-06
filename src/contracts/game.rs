@@ -1,5 +1,5 @@
+use rustts::{HostCallback, HostContract, HostContractKind, Schema, TsSchema};
 use serde::{Deserialize, Serialize};
-use ts_embed_vm::{HostCallback, HostContract, HostContractKind, Schema, TsSchema};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]

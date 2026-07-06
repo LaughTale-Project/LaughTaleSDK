@@ -57,20 +57,20 @@ Inspiration seulement:
 - trop de crates.
 - registry interne trop abstrait pour la V0.
 - VM engine interne.
-- descriptors/macros maison si `ts-vm-embed` couvre le besoin.
+- descriptors/macros maison si `RustTS` couvre le besoin.
 - runtime service catalog complet.
 
-### `<local-dev>/ts-vm-embed`
+### `<local-dev>/RustTS`
 
 Moteur TypeScript embarqué à utiliser comme dépendance.
 
 À utiliser directement:
 
-- `TsVm` pour exécuter les scripts TypeScript.
+- `RustTs` pour exécuter les scripts TypeScript.
 - `typed_function` pour enregistrer des fonctions host typées.
 - `typed_callback` pour enregistrer des callbacks host typés.
 - `TsSchema` pour produire le modèle TypeScript depuis les structs Rust.
-- `write_sdk_files` pour produire `tsvm.d.ts` et `tsvm.sdk.ts`.
+- `write_sdk_files` pour produire `rustts.d.ts` et `rustts.sdk.ts`.
 - callbacks générés `domain.onEvent(...)`, par exemple `combat.onHit(...)`.
 
 À ne pas recopier:
@@ -81,4 +81,4 @@ Moteur TypeScript embarqué à utiliser comme dépendance.
 
 ## Conclusion
 
-LTSDK-2.0 doit être un SDK métier OPPW4 au-dessus de `ts-vm-embed`, pas un nouveau moteur de scripting. La première implémentation devra être petite et prouvée par quelques contrats réels.
+LTSDK-2.0 doit être un SDK métier OPPW4 au-dessus de `RustTS`, pas un nouveau moteur de scripting. La première implémentation devra être petite et prouvée par quelques contrats réels.

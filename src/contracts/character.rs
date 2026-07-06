@@ -1,9 +1,9 @@
 use crate::data::{CharacterInfo, characters, find_character};
-use serde::de::{self, Visitor};
-use serde::{Deserialize, Deserializer, Serialize};
-use ts_embed_vm::{
+use rustts::{
     HostContract, HostContractKind, HostFunction, Schema, TsField, TsSchema, TsType, VmError,
 };
+use serde::de::{self, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug)]
 pub struct CharacterFindInput {

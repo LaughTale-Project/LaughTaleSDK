@@ -4,7 +4,7 @@ Cette note sert de point de reprise rapide pour LTSDK-2.0. Elle ne remplace pas 
 
 ## Etat court
 
-LTSDK-2.0 est une premiere alpha contract-first pour OPPW4. Le SDK charge des mods TypeScript via `ts-vm-embed`, expose des contrats OPPW4 typés, package une DLL simple en `plugins/sdk/sdk.dll`, et garde les mods sous `mods/`.
+LTSDK-2.0 est une premiere alpha contract-first pour OPPW4. Le SDK charge des mods TypeScript via `RustTS`, expose des contrats OPPW4 typés, package une DLL simple en `plugins/sdk/sdk.dll`, et garde les mods sous `mods/`.
 
 La base est propre et utilisable pour continuer contrat par contrat. Elle n'est pas encore un SDK complet, mais elle n'est plus seulement un planning.
 
@@ -15,7 +15,7 @@ La base est propre et utilisable pour continuer contrat par contrat. Elle n'est 
 - `sdk.dll` est packagee sous `plugins/sdk/sdk.dll`.
 - `ltsdk_oppw4_initialize` charge les mods depuis `game_root/mods`.
 - `ltsdk_core_initialize` reste disponible pour le boot direct/dev.
-- Le boot initialise les providers LINKDATA/RDB et le runtime `ts-vm-embed` sans bloquer le lancement.
+- Le boot initialise les providers LINKDATA/RDB et le runtime `RustTS` sans bloquer le lancement.
 - Les logs vont dans `plugins/sdk/ltsdk2.log`.
 - Le cache runtime reste sous `plugins/sdk/.ltsdk-cache`.
 
@@ -121,7 +121,7 @@ Plus tard:
 
 - LTSDK-2.0 reste principalement une couche de contrats OPPW4.
 - Ne pas reimplementer de VM, registry generique, bridge JS ou systeme de callbacks dans LTSDK.
-- `ts-vm-embed` reste la source de verite pour VM/registry/callbacks/SDK TS genere.
+- `RustTS` reste la source de verite pour VM/registry/callbacks/SDK TS genere.
 - Discovery possede les dossiers mods, zips, legacy et generation TS legacy.
 - `rdb` execute des remplacements; il ne depack/repack pas de zip.
 - Garder le layout simple: `plugins/sdk/sdk.dll` et `mods/`.

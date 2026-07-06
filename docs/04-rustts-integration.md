@@ -1,23 +1,23 @@
-# 04 - Intégration `ts-vm-embed`
+# 04 - Intégration `RustTS`
 
-LTSDK-2.0 utilisera `ts-vm-embed` comme moteur de scripting et génération SDK.
+LTSDK-2.0 utilisera `RustTS` comme moteur de scripting et génération SDK.
 
 ## Dépendance future
 
 Au début, la dépendance est locale et le chemin doit être adapté à chaque checkout:
 
 ```toml
-ts_embed_vm = { path = "<path-to-ts-vm-embed>", features = ["derive"] }
+rustts = { path = "<path-to-RustTS>", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 ```
 
 Ces fichiers sont générés à la demande par `write_sdk_files(...)` et ne sont pas committés par défaut.
 
-## Ce que `ts-vm-embed` fournit
+## Ce que `RustTS` fournit
 
-### `TsVm`
+### `RustTs`
 
-`TsVm` possède le cycle de vie des scripts:
+`RustTs` possède le cycle de vie des scripts:
 
 - compilation TypeScript
 - cache disque
@@ -103,8 +103,8 @@ vm.registry().write_sdk_files("generated")?;
 Sorties attendues:
 
 ```text
-generated/tsvm.d.ts
-generated/tsvm.sdk.ts
+generated/rustts.d.ts
+generated/rustts.sdk.ts
 ```
 
 ## Formes TypeScript cibles
@@ -153,7 +153,7 @@ ctx.on("player.characterChanged", event => {
 
 ## Règles d'intégration
 
-- Ne pas contourner le registry de `ts-vm-embed`.
+- Ne pas contourner le registry de `RustTS`.
 - Ne pas générer un SDK TypeScript maison.
 - Ne pas recréer un bridge QuickJS dans LTSDK-2.0.
 - Les contrats LTSDK doivent être Rust-first.

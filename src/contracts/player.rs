@@ -1,9 +1,9 @@
 use crate::data::{CharacterInfo, find_character_by_runtime_id};
 use crate::game;
-use serde::{Deserialize, Serialize};
-use ts_embed_vm::{
+use rustts::{
     HostCallback, HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError,
 };
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]

@@ -126,7 +126,7 @@ pub enum ModLoadError {
     Discovery(Box<crate::discovery::DiscoveryError>),
     LoadScript {
         id: String,
-        source: ts_embed_vm::VmError,
+        source: rustts::VmError,
     },
 }
 

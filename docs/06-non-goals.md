@@ -13,7 +13,7 @@ LTSDK-2.0 ne doit pas réimplémenter:
 - event bus JS
 - générateur SDK TypeScript
 
-Tout cela appartient à `ts-vm-embed`.
+Tout cela appartient à `RustTS`.
 
 ## Pas de Docusaurus maintenant
 
@@ -48,7 +48,7 @@ La V0 ne doit pas charger de plugins Rust tiers.
 - DLL plugin discovery
 - capability negotiation avancée
 
-Le premier produit doit se concentrer sur scripts TypeScript via `ts-vm-embed`.
+Le premier produit doit se concentrer sur scripts TypeScript via `RustTS`.
 
 ## Pas de port complet de l'ancien LTSDK
 
@@ -80,7 +80,7 @@ Les hooks, patches, memory profiles et rollback sont importants pour le futur, m
 La première verticale doit rester:
 
 ```text
-contrats OPPW4 simples -> ts-vm-embed -> SDK TypeScript -> scripts modder
+contrats OPPW4 simples -> RustTS -> SDK TypeScript -> scripts modder
 ```
 
 ## Pas d'analyzer complet maintenant

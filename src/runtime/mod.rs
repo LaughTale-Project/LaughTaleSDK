@@ -1,4 +1,4 @@
-//! Tiny runtime wrapper that wires LTSDK contracts into `ts-vm-embed`.
+//! Tiny runtime wrapper that wires LTSDK contracts into `RustTS`.
 
 use crate::contracts::{
     GameTick, PlayerCharacterChanged, PlayerCharacterChangedPayload, register_ltsdk_contracts,
@@ -6,9 +6,9 @@ use crate::contracts::{
 use crate::discovery::{DiscoveredMod, ModDiscovery};
 use crate::game;
 use crate::manifest::{ModLoadError, ModManifest};
+use rustts::{RustTs, ScriptSnapshot, VmError, VmOptions};
 use std::fs;
 use std::path::{Path, PathBuf};
-use ts_embed_vm::{ScriptSnapshot, TsVm, VmError, VmOptions};
 
 #[derive(Clone, Debug)]
 pub struct LtsdkRuntimeOptions {
@@ -29,7 +29,7 @@ impl LtsdkRuntimeOptions {
 }
 
 pub struct LtsdkRuntime {
-    vm: TsVm,
+    vm: RustTs,
     discovery_cache_dir: PathBuf,
 }
 
@@ -41,7 +41,7 @@ impl LtsdkRuntime {
         } else {
             options.discovery_cache_dir
         };
-        let vm = TsVm::new(VmOptions {
+        let vm = RustTs::new(VmOptions {
             cache_dir: cache_dir.clone(),
             worker_threads: options.worker_threads,
             ..VmOptions::default()
@@ -54,7 +54,7 @@ impl LtsdkRuntime {
     }
 
     #[must_use]
-    pub fn vm(&self) -> &TsVm {
+    pub fn vm(&self) -> &RustTs {
         &self.vm
     }
 

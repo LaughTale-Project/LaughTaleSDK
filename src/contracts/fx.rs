@@ -3,8 +3,8 @@ use crate::{
     diagnostics,
     fx::{self, FxAuraPlan, FxTarget},
 };
+use rustts::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 use serde::{Deserialize, Serialize};
-use ts_embed_vm::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 
 #[derive(Debug, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]

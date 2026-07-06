@@ -1,16 +1,16 @@
 use ltsdk::contracts::{
     CharacterFind, CharacterList, CostumeList, CostumeReplace, FxAdd, FxClear, FxDisableAura,
-    FxSetAura, MovesetReplace, PlayerCharacterChanged, PlayerCurrent, RdbReplace,
+    FxSetAura, MovesetReplace, PayloadRead, PlayerCharacterChanged, PlayerCurrent, RdbReplace,
 };
 use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::fx;
 use ltsdk::game::{self, GameContext};
 use ltsdk::rdb;
 use ltsdk::runtime::{LtsdkRuntime, LtsdkRuntimeOptions};
+use rustts::HostFunction;
 use serde_json::json;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use tempfile::tempdir;
-use ts_embed_vm::HostFunction;
 
 static TEST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
@@ -37,8 +37,8 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     runtime
         .write_sdk_files(&generated)
         .expect("write SDK files");
-    let sdk = std::fs::read_to_string(generated.join("tsvm.sdk.ts")).expect("read SDK");
-    let dts = std::fs::read_to_string(generated.join("tsvm.d.ts")).expect("read dts");
+    let sdk = std::fs::read_to_string(generated.join("rustts.sdk.ts")).expect("read SDK");
+    let dts = std::fs::read_to_string(generated.join("rustts.d.ts")).expect("read dts");
 
     assert!(sdk.contains("type CharacterFindInput = string | { id: string; };"));
     assert!(sdk.contains("type CostumeListOutput = { characterId: string; costumes: CostumeInfo[]; reason?: string | null; };"));
@@ -49,6 +49,10 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("list(input: CharacterListInput): CharacterListOutput"));
     assert!(sdk.contains("export const moveset = {"));
     assert!(sdk.contains("replace(input: MovesetReplaceInput): MovesetReplaceOutput"));
+    assert!(sdk.contains("type NativeBytes = Uint8Array;"));
+    assert!(sdk.contains("type PayloadInfo = { payload: string; bytes: NativeBytes; };"));
+    assert!(sdk.contains("export const payload = {"));
+    assert!(sdk.contains("read(input: PayloadReadInput): PayloadInfo"));
     assert!(sdk.contains("export const rdb = {"));
     assert!(sdk.contains("replace(input: RdbReplaceInput): RdbReplaceOutput"));
     assert!(sdk.contains("export const costume = {"));
@@ -86,6 +90,8 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     );
     assert!(dts.contains("declare namespace rdb"));
     assert!(dts.contains("export function replace(input: RdbReplaceInput): RdbReplaceOutput"));
+    assert!(dts.contains("declare namespace payload"));
+    assert!(dts.contains("export function read(input: PayloadReadInput): PayloadInfo"));
     assert!(dts.contains("\"player.characterChanged\": PlayerCharacterChangedPayload"));
     assert!(dts.contains("\"game.tick\": GameTickPayload"));
 
@@ -325,6 +331,30 @@ fn rdb_replace_accepts_known_target_and_payload() {
     );
     assert_eq!(output.payload_size, Some(4));
     assert!(output.target_hash.is_some());
+}
+
+#[test]
+fn payload_read_returns_native_bytes() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    std::fs::write(mods_root.join("payload.bin"), [5, 8, 13, 21]).expect("write payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let output = PayloadRead::call(
+        serde_json::from_value(json!({
+            "payload": "payload.bin"
+        }))
+        .unwrap(),
+    )
+    .expect("read payload");
+
+    assert_eq!(output.payload, "payload.bin");
+    assert_eq!(output.bytes.as_slice(), [5, 8, 13, 21]);
 }
 
 #[test]
@@ -635,7 +665,7 @@ fn player_current_reads_active_character_from_game_context() {
 }
 
 #[test]
-fn player_callback_can_be_emitted_through_tsvm() {
+fn player_callback_can_be_emitted_through_rustts() {
     let _guard = test_lock();
     game::set_context(GameContext::default());
     let temp = tempdir().expect("create temp dir");
@@ -795,6 +825,67 @@ export function replaceLater() {
     assert!(game::context().payload_roots.contains(&mod_dir));
     runtime.shutdown().expect("shutdown runtime");
 }
+
+#[test]
+fn runtime_exposes_payload_read_as_uint8array() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
+    let mod_dir = temp.path().join("payload_reader");
+    std::fs::create_dir_all(&mods_root).expect("create mods root");
+    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    std::fs::write(
+        mod_dir.join("mod.toml"),
+        r#"id = "payload_reader"
+entry = "main.ts"
+"#,
+    )
+    .expect("write mod manifest");
+    std::fs::write(mod_dir.join("payload.bin"), [3, 1, 4, 1, 5]).expect("write payload");
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+    std::fs::write(
+        mod_dir.join("main.ts"),
+        r#"
+import { payload } from "oppw4";
+
+export function inspectPayload() {
+  const info = payload.read({ payload: "payload.bin" });
+  return {
+    name: info.payload,
+    isView: ArrayBuffer.isView(info.bytes),
+    ctor: info.bytes.constructor.name,
+    length: info.bytes.byteLength,
+    sample: [info.bytes[0], info.bytes[2], info.bytes[4]],
+  };
+}
+"#,
+    )
+    .expect("write mod entry");
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    runtime.load_mod_dir(&mod_dir).expect("load mod dir");
+    let output = runtime
+        .vm()
+        .call_function("payload_reader", "inspectPayload", Vec::new())
+        .expect("inspect payload");
+
+    assert_eq!(
+        output,
+        json!({
+            "name": "payload.bin",
+            "isView": true,
+            "ctor": "Uint8Array",
+            "length": 5,
+            "sample": [3, 4, 5],
+        })
+    );
+    runtime.shutdown().expect("shutdown runtime");
+}
+
 #[test]
 fn runtime_loads_costume_template_with_fake_payloads() {
     let _guard = test_lock();

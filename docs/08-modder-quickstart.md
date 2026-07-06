@@ -76,6 +76,24 @@ if (whitebeard?.moveset) {
 
 `payload` doit rester relatif aux roots de payload decouverts (`mods/`, dossier du mod, cache zip projet, archive zip legacy). Les chemins absolus et les chemins avec `..` sont rejetes. Si un nom court comme `hair.g1t` existe dans plusieurs mods, LTSDK refuse l'ambiguite: utiliser un chemin plus precis.
 
+## Lire un payload depuis TypeScript
+
+`payload.read` expose un payload du mod comme `Uint8Array`. C'est utile pour
+inspecter, parser ou verifier un fichier cote TypeScript sans envoyer un gros
+tableau JSON a travers le pont host.
+
+```ts
+import { payload } from "oppw4";
+
+const file = payload.read({ payload: "whitebeard_moveset.bin" });
+log.info({
+  message: `${file.payload} bytes=${file.bytes.byteLength} magic=${file.bytes[0]}`,
+});
+```
+
+La resolution de chemin est la meme que pour `moveset.replace` et
+`rdb.replace`: le payload doit rester relatif aux roots decouverts.
+
 ## Remplacer un fichier RDB exact
 
 Pour un remplacement direct, utiliser `rdb.replace`:
@@ -221,7 +239,7 @@ game.onTick(event => {
 });
 ```
 
-Les helpers appellent le contexte evenementiel de `ts-vm-embed`. La forme basse niveau `ctx.on("player.characterChanged", ...)` reste disponible si un mod veut parler directement au contexte.
+Les helpers appellent le contexte evenementiel de `RustTS`. La forme basse niveau `ctx.on("player.characterChanged", ...)` reste disponible si un mod veut parler directement au contexte.
 
 ## Logs
 
@@ -242,6 +260,5 @@ effect registered`r`neffect runtime hook installed
 ```
 
 `linkdata virtual open` confirme que le jeu a ouvert l'archive et que LTSDK sert la version reconstruite.
-
 
 

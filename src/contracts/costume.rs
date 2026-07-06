@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use crate::contracts::rdb::{RdbReplaceOutput, replace_rdb_target, validate_rdb_target};
 use crate::data::{CostumeInfo, find_character};
+use rustts::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 use serde::{Deserialize, Serialize};
-use ts_embed_vm::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 
 #[derive(Debug, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]

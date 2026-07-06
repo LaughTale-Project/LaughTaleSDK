@@ -3,11 +3,11 @@
 //! This is not a replacement for `oppw4-data`. It is the minimal shape needed
 //! to make the contracts useful and testable while LTSDK-2.0 stays contract-first.
 
+use rustts::TsSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
-use ts_embed_vm::TsSchema;
 
 use crate::{diagnostics, game};
 

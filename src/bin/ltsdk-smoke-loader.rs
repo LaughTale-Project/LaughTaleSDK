@@ -82,8 +82,8 @@ fn verify_package_layout(dist_dir: &std::path::Path) -> Result<(), Box<dyn Error
     require_file(&sdk_dir.join("sdk.dll"))?;
     require_file(&sdk_dir.join("plugin.toml"))?;
     require_file(&sdk_dir.join("oppw4-data").join("costumes.generated.json"))?;
-    require_file(&dist_dir.join("generated").join("tsvm.d.ts"))?;
-    require_file(&dist_dir.join("generated").join("tsvm.sdk.ts"))?;
+    require_file(&dist_dir.join("generated").join("rustts.d.ts"))?;
+    require_file(&dist_dir.join("generated").join("rustts.sdk.ts"))?;
     require_file(
         &dist_dir
             .join("mods")

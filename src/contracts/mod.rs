@@ -6,6 +6,7 @@ mod fx;
 mod game;
 mod log;
 mod moveset;
+mod payload;
 mod player;
 mod rdb;
 
@@ -15,11 +16,12 @@ pub use fx::{FxAdd, FxClear, FxDisableAura, FxSetAura};
 pub use game::{GameTick, GameTickPayload};
 pub use log::LogInfo;
 pub use moveset::MovesetReplace;
+pub use payload::PayloadRead;
 pub use player::{PlayerCharacterChanged, PlayerCharacterChangedPayload, PlayerCurrent};
 pub use rdb::RdbReplace;
-use ts_embed_vm::{InMemoryHostContractRegistry, VmError};
+use rustts::{InMemoryHostContractRegistry, VmError};
 
-/// Registers the first LTSDK-2.0 contract set in a `ts-vm-embed` registry.
+/// Registers the first LTSDK-2.0 contract set in a `RustTS` registry.
 pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Result<(), VmError> {
     registry
         .typed_function::<LogInfo>()?
@@ -29,6 +31,7 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<CostumeList>()?
         .typed_function::<CostumeReplace>()?
         .typed_function::<MovesetReplace>()?
+        .typed_function::<PayloadRead>()?
         .typed_function::<FxAdd>()?
         .typed_function::<FxClear>()?
         .typed_function::<FxSetAura>()?

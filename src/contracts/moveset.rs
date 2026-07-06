@@ -1,8 +1,8 @@
 use crate::data::find_character;
 use crate::linkdata::LinkDataFile;
 use crate::{diagnostics, game, linkdata};
+use rustts::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 use serde::{Deserialize, Serialize};
-use ts_embed_vm::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 
 #[derive(Debug, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]
