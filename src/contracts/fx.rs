@@ -39,6 +39,8 @@ pub struct FxAdd;
 
 impl HostContract for FxAdd {
     const NAME: &'static str = "fx.add";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["fx", "add"];
 
     fn schema() -> Schema {
         FxAddInput::schema()
@@ -100,6 +102,8 @@ pub struct FxClear;
 
 impl HostContract for FxClear {
     const NAME: &'static str = "fx.clear";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["fx", "clear"];
 
     fn schema() -> Schema {
         String::schema()
@@ -155,6 +159,8 @@ pub struct FxSetAura;
 
 impl HostContract for FxSetAura {
     const NAME: &'static str = "fx.setAura";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["fx", "setAura"];
 
     fn schema() -> Schema {
         FxSetAuraInput::schema()
@@ -228,6 +234,8 @@ pub struct FxDisableAura;
 
 impl HostContract for FxDisableAura {
     const NAME: &'static str = "fx.disableAura";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["fx", "disableAura"];
 
     fn schema() -> Schema {
         FxDisableAuraInput::schema()

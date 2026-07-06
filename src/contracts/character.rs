@@ -82,6 +82,8 @@ pub struct CharacterFind;
 
 impl HostContract for CharacterFind {
     const NAME: &'static str = "character.find";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["character", "find"];
 
     fn schema() -> Schema {
         CharacterFindInput::schema()
@@ -124,6 +126,8 @@ pub struct CharacterList;
 
 impl HostContract for CharacterList {
     const NAME: &'static str = "character.list";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["character", "list"];
 
     fn schema() -> Schema {
         CharacterListInput::schema()

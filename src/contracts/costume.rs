@@ -25,6 +25,8 @@ pub struct CostumeList;
 
 impl HostContract for CostumeList {
     const NAME: &'static str = "costume.list";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["costume", "list"];
 
     fn schema() -> Schema {
         CostumeListInput::schema()
@@ -100,6 +102,8 @@ pub struct CostumeReplace;
 
 impl HostContract for CostumeReplace {
     const NAME: &'static str = "costume.replace";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["costume", "replace"];
 
     fn schema() -> Schema {
         CostumeReplaceInput::schema()

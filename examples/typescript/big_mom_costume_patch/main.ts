@@ -1,3 +1,5 @@
+import { character, costume, log, rdb } from "oppw4";
+
 const bigMom = character.find("big_mom").character;
 
 if (!bigMom) {

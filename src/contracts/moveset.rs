@@ -28,6 +28,8 @@ pub struct MovesetReplace;
 
 impl HostContract for MovesetReplace {
     const NAME: &'static str = "moveset.replace";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["moveset", "replace"];
 
     fn schema() -> Schema {
         MovesetReplaceInput::schema()

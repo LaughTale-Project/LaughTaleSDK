@@ -12,6 +12,8 @@ pub struct GameTick;
 
 impl HostContract for GameTick {
     const NAME: &'static str = "game.tick";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["game", "onTick"];
 
     fn schema() -> Schema {
         GameTickPayload::schema()

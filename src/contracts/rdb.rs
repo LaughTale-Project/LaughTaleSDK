@@ -25,6 +25,8 @@ pub struct RdbReplace;
 
 impl HostContract for RdbReplace {
     const NAME: &'static str = "rdb.replace";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["rdb", "replace"];
 
     fn schema() -> Schema {
         RdbReplaceInput::schema()

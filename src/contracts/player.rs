@@ -28,6 +28,8 @@ pub struct PlayerCurrent;
 
 impl HostContract for PlayerCurrent {
     const NAME: &'static str = "player.current";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["player", "current"];
 
     fn schema() -> Schema {
         PlayerCurrentInput::schema()
@@ -78,6 +80,8 @@ pub struct PlayerCharacterChanged;
 
 impl HostContract for PlayerCharacterChanged {
     const NAME: &'static str = "player.characterChanged";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["player", "onCharacterChanged"];
 
     fn schema() -> Schema {
         PlayerCharacterChangedPayload::schema()

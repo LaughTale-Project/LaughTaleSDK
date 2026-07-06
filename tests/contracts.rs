@@ -647,8 +647,10 @@ fn player_callback_can_be_emitted_through_tsvm() {
         .load_script(
             "listener",
             r#"
+import { player } from "oppw4";
+
 let current = "none";
-ctx.on("player.characterChanged", event => {
+player.onCharacterChanged(event => {
   current = event.currentCharacterId;
 });
 export function observed() {
@@ -701,10 +703,12 @@ entry = "main.ts"
     std::fs::write(
         mod_dir.join("main.ts"),
         r#"
+import { character, moveset, player } from "oppw4";
+
 let current = "none";
 const found = character.find({ id: "zoro" }).character;
 const replacement = moveset.replace({ characterId: "zoro", payload: "zoro.bin" });
-ctx.on("player.characterChanged", event => {
+player.onCharacterChanged(event => {
   current = event.currentCharacterId;
 });
 export function bootStatus() {
@@ -763,6 +767,8 @@ entry = "main.ts"
     std::fs::write(
         mod_dir.join("main.ts"),
         r#"
+import { rdb } from "oppw4";
+
 export function replaceLater() {
   const replacement = rdb.replace({
     target: "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
@@ -986,6 +992,8 @@ entry = "main.ts"
             (
                 "main.ts",
                 br#"
+import { rdb } from "oppw4";
+
 const replacement = rdb.replace({
   target: "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
   payload: "linlin_hair.g1t",
@@ -1107,6 +1115,8 @@ fn write_test_mod(path: std::path::PathBuf, id: &str, tag: &str) {
         path.join("main.ts"),
         format!(
             r#"
+import {{ character }} from "oppw4";
+
 const found = character.find("zoro").character;
 export function tag() {{
   return "{tag}:" + found.id;

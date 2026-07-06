@@ -1,3 +1,5 @@
+import { character, game, log, moveset, player } from "oppw4";
+
 const whitebeard = character.find({ id: "whitebeard" }).character;
 
 if (!whitebeard?.moveset) {
@@ -13,11 +15,11 @@ if (!whitebeard?.moveset) {
   });
 }
 
-ctx.on("player.characterChanged", event => {
+player.onCharacterChanged(event => {
   log.info({ message: `current=${event.currentCharacterId}` });
 });
 
-ctx.on("game.tick", event => {
+game.onTick(event => {
   if (event.frame % 60 === 0) {
     log.info({ message: `tick=${event.frame}` });
   }

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Toolchain = "+nightly-2026-03-06",
+    [string]$Toolchain = "+1.96",
     [string]$Configuration = "release",
     [string]$DistDir,
     [string]$InstallGameRoot,

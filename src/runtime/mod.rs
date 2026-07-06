@@ -10,20 +10,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use ts_embed_vm::{ScriptSnapshot, TsVm, VmError, VmOptions};
 
-const LTSDK_MOD_PRELUDE: &str = r#"
-const __ltsdkGlobal = globalThis;
-const __ltsdkPlayer = __ltsdkGlobal.player ?? (__ltsdkGlobal.player = {});
-const __ltsdkGame = __ltsdkGlobal.game ?? (__ltsdkGlobal.game = {});
-
-if (typeof __ltsdkPlayer.onCharacterChanged !== "function") {
-  __ltsdkPlayer.onCharacterChanged = handler => ctx.on("player.characterChanged", handler);
-}
-
-if (typeof __ltsdkGame.onTick !== "function") {
-  __ltsdkGame.onTick = handler => ctx.on("game.tick", handler);
-}
-"#;
-
 #[derive(Clone, Debug)]
 pub struct LtsdkRuntimeOptions {
     pub cache_dir: PathBuf,
@@ -181,7 +167,7 @@ impl LtsdkRuntime {
 }
 
 fn with_mod_prelude(source: &str) -> String {
-    format!("{LTSDK_MOD_PRELUDE}\n{source}")
+    source.to_owned()
 }
 
 fn wrapper_entry_path(entry_path: &Path, id: &str) -> Result<PathBuf, VmError> {

@@ -1,3 +1,5 @@
+import { fx, player } from "oppw4";
+
 player.onCharacterChanged(character => {
   if (character.id === "zoro") {
     fx.add("aura_zoro", {

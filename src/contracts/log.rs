@@ -19,6 +19,8 @@ pub struct LogInfo;
 
 impl HostContract for LogInfo {
     const NAME: &'static str = "log.info";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["log", "info"];
 
     fn schema() -> Schema {
         LogInfoInput::schema()

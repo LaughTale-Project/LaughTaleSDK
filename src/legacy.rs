@@ -97,6 +97,7 @@ fn render_legacy_script(id: &str, replacements: &[LegacyReplacement]) -> String 
     source.push_str(
         "// Keep filenames identical to RDB targets, or use mod.toml + TS for custom logic.\n",
     );
+    source.push_str("import { rdb } from \"oppw4\";\n\n");
     source.push_str("const replacements = [\n");
     for replacement in replacements {
         source.push_str("  ");

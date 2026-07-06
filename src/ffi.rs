@@ -643,7 +643,7 @@ mod tests {
         .expect("write manifest");
         fs::write(
             mod_dir.join("main.ts"),
-            "const found = character.find({ id: \"zoro\" }).character;\nexport function tag() { return found.id; }\n",
+            "import { character } from \"oppw4\";\nconst found = character.find({ id: \"zoro\" }).character;\nexport function tag() { return found.id; }\n",
         )
         .expect("write entry");
         let plugin_root = CString::new(temp.path().to_string_lossy().as_bytes()).expect("cstring");
@@ -728,7 +728,7 @@ mod tests {
         .expect("write manifest");
         fs::write(
             mod_dir.join("main.ts"),
-            "log.info({ message: character.find({ id: \"zoro\" }).character.id });\n",
+            "import { character, log } from \"oppw4\";\nlog.info({ message: character.find({ id: \"zoro\" }).character.id });\n",
         )
         .expect("write entry");
         let game_root = CString::new(game_root.to_string_lossy().as_bytes()).expect("cstring");
