@@ -1409,6 +1409,8 @@ dependencies = [
 [[package]]
 name = "rustts"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "832f78b47db3fa5bd6521c89b8317e4022a1f206306f240d59b7b24139c5c006"
 dependencies = [
  "arc-swap",
  "blake3",
@@ -1424,6 +1426,8 @@ dependencies = [
 [[package]]
 name = "rustts_macros"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd727b56ba560b8ab85df81cee8b8073c9ee444166ef0d8b7ee381cdf281ad38"
 dependencies = [
  "proc-macro2",
  "quote",

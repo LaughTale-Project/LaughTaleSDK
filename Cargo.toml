@@ -14,9 +14,8 @@ toml = "0.9.8"
 libloading = "0.8.9"
 flate2 = "1.1.4"
 zip = "6.0.0"
-rustts = { path = "/home/mcheva06/ts-embed-vm", features = ["derive"] }
+rustts = { version = "0.1.0", features = ["derive"] }
 
 [dev-dependencies]
 tempfile = "3.23.0"
-
 
