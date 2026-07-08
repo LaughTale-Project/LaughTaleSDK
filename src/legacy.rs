@@ -21,7 +21,22 @@ pub fn build_legacy_script(
     mods_root: &Path,
     mod_dir: &Path,
 ) -> Result<Option<LegacyScript>, std::io::Error> {
-    let replacements = scan_legacy_replacements(mods_root, mod_dir)?;
+    build_legacy_script_with_payload_prefix(mods_root, mod_dir, None)
+}
+
+pub fn build_legacy_archive_script(
+    archive_root: &Path,
+    archive_payload: &str,
+) -> Result<Option<LegacyScript>, std::io::Error> {
+    build_legacy_script_with_payload_prefix(archive_root, archive_root, Some(archive_payload))
+}
+
+fn build_legacy_script_with_payload_prefix(
+    payload_root: &Path,
+    mod_dir: &Path,
+    payload_prefix: Option<&str>,
+) -> Result<Option<LegacyScript>, std::io::Error> {
+    let replacements = scan_legacy_replacements(payload_root, mod_dir, payload_prefix)?;
     if replacements.is_empty() {
         return Ok(None);
     }
@@ -35,14 +50,15 @@ pub fn build_legacy_script(
 }
 
 fn scan_legacy_replacements(
-    mods_root: &Path,
+    payload_root: &Path,
     mod_dir: &Path,
+    payload_prefix: Option<&str>,
 ) -> Result<Vec<LegacyReplacement>, std::io::Error> {
     let mut files = Vec::new();
     collect_files(mod_dir, &mut files)?;
     let mut replacements = files
         .into_iter()
-        .filter_map(|path| replacement_for_file(mods_root, &path))
+        .filter_map(|path| replacement_for_file(payload_root, &path, payload_prefix))
         .collect::<Vec<_>>();
     replacements.sort_by(|left, right| {
         left.target
@@ -73,14 +89,19 @@ fn collect_files(dir: &Path, output: &mut Vec<PathBuf>) -> Result<(), std::io::E
     Ok(())
 }
 
-fn replacement_for_file(mods_root: &Path, path: &Path) -> Option<LegacyReplacement> {
+fn replacement_for_file(
+    payload_root: &Path,
+    path: &Path,
+    payload_prefix: Option<&str>,
+) -> Option<LegacyReplacement> {
     let file_name = path.file_name()?.to_str()?;
     let target = resolve_legacy_target(file_name)?;
-    let relative = path.strip_prefix(mods_root).ok()?;
-    Some(LegacyReplacement {
-        target,
-        payload: normalize_relative_path(relative),
-    })
+    let relative = normalize_relative_path(path.strip_prefix(payload_root).ok()?);
+    let payload = match payload_prefix {
+        Some(prefix) => format!("{prefix}!{relative}"),
+        None => relative,
+    };
+    Some(LegacyReplacement { target, payload })
 }
 
 fn resolve_legacy_target(file_name: &str) -> Option<String> {
@@ -194,6 +215,34 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn legacy_archive_script_generates_exact_zip_payloads() {
+        let temp = tempdir().expect("temp dir");
+        let unpacked = temp.path().join("zip_payload");
+        std::fs::create_dir_all(unpacked.join("MaterialEditor")).expect("create legacy dir");
+        std::fs::write(
+            unpacked
+                .join("MaterialEditor")
+                .join("MPR_Bound_Character_MPLC036Shanks_weapon00_kidsalb.g1t"),
+            [1, 2, 3],
+        )
+        .expect("write known target");
+
+        let script = build_legacy_archive_script(&unpacked, "zip:Shamrock Figarland.zip")
+            .expect("build legacy script")
+            .expect("legacy script");
+
+        assert_eq!(script.replacements.len(), 1);
+        assert_eq!(
+            script.replacements[0].payload,
+            "zip:Shamrock Figarland.zip!MaterialEditor/MPR_Bound_Character_MPLC036Shanks_weapon00_kidsalb.g1t"
+        );
+        assert!(
+            script
+                .source
+                .contains("zip:Shamrock Figarland.zip!MaterialEditor/")
+        );
+    }
     #[test]
     fn legacy_script_resolves_hash_named_files_to_catalog_targets() {
         let temp = tempdir().expect("temp dir");

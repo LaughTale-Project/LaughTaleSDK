@@ -123,6 +123,10 @@ pub fn resolve_mod_payload(payload: &str) -> Result<PathBuf, String> {
 }
 
 pub fn resolve_mod_payload_source(payload: &str) -> Result<ReplacementSource, String> {
+    if let Some(source) = resolve_exact_zip_payload_source(payload)? {
+        return Ok(source);
+    }
+
     match resolve_mod_payload(payload) {
         Ok(path) => return Ok(ReplacementSource::file(path)),
         Err(reason) if !reason.starts_with("payload not found") => return Err(reason),
@@ -166,10 +170,96 @@ pub fn resolve_mod_payload_source(payload: &str) -> Result<ReplacementSource, St
     }
 }
 
+fn resolve_exact_zip_payload_source(payload: &str) -> Result<Option<ReplacementSource>, String> {
+    let Some(spec) = payload.strip_prefix("zip:") else {
+        return Ok(None);
+    };
+    let Some((archive, entry)) = spec.rsplit_once('!') else {
+        return Err(format!(
+            "zip payload must use zip:<archive>!<entry>: {payload}"
+        ));
+    };
+    validate_relative_payload_path(archive, "zip payload archive")?;
+    validate_relative_payload_path(entry, "zip payload entry")?;
+
+    let context = context();
+    let Some(mods_root) = context.mods_root else {
+        return Err("mods root is not initialized".to_string());
+    };
+    let archive_path = mods_root.join(archive);
+    if !context
+        .payload_archives
+        .iter()
+        .any(|known| paths_equal_case_insensitive(known, &archive_path))
+    {
+        return Err(format!("payload archive was not discovered: {archive}"));
+    }
+
+    read_exact_zip_payload_source(&archive_path, entry, payload).map(Some)
+}
+
+fn validate_relative_payload_path(value: &str, label: &str) -> Result<(), String> {
+    let raw = Path::new(value);
+    if raw.as_os_str().is_empty() {
+        return Err(format!("{label} is empty"));
+    }
+    if raw.is_absolute()
+        || raw.components().any(|component| {
+            matches!(
+                component,
+                std::path::Component::ParentDir
+                    | std::path::Component::Prefix(_)
+                    | std::path::Component::RootDir
+            )
+        })
+    {
+        return Err(format!("{label} must be relative and stay under mods/"));
+    }
+    Ok(())
+}
+
+fn paths_equal_case_insensitive(left: &Path, right: &Path) -> bool {
+    left.to_string_lossy()
+        .eq_ignore_ascii_case(&right.to_string_lossy())
+}
+
+fn read_exact_zip_payload_source(
+    archive_path: &Path,
+    entry_payload: &str,
+    payload_label: &str,
+) -> Result<ReplacementSource, String> {
+    let mut matches = read_zip_payload_sources(archive_path, entry_payload, payload_label, true)?;
+    match matches.len() {
+        0 => Err(format!(
+            "payload not found under discovered payload roots: {payload_label}"
+        )),
+        1 => Ok(matches.remove(0)),
+        _ => Err(format!(
+            "payload is ambiguous inside archive: {payload_label}"
+        )),
+    }
+}
+
 fn resolve_zip_payload_source(
     archive_path: &Path,
     payload: &str,
 ) -> Result<Option<ReplacementSource>, String> {
+    let mut matches = read_zip_payload_sources(archive_path, payload, payload, false)?;
+    match matches.len() {
+        0 => Ok(None),
+        1 => Ok(Some(matches.remove(0))),
+        _ => Err(format!(
+            "payload is ambiguous under discovered payload roots: {payload}"
+        )),
+    }
+}
+
+fn read_zip_payload_sources(
+    archive_path: &Path,
+    payload: &str,
+    payload_label: &str,
+    exact_entry: bool,
+) -> Result<Vec<ReplacementSource>, String> {
     let file = std::fs::File::open(archive_path).map_err(|error| {
         format!(
             "failed to open payload archive {}: {error}",
@@ -183,7 +273,7 @@ fn resolve_zip_payload_source(
         )
     })?;
     let payload_name = payload.replace('\\', "/");
-    let mut found = None;
+    let mut found = Vec::new();
 
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|error| {
@@ -196,7 +286,7 @@ fn resolve_zip_payload_source(
             continue;
         }
         let entry_name = entry.name().replace('\\', "/");
-        let matches = if payload_name.contains('/') {
+        let matches = if exact_entry || payload_name.contains('/') {
             entry_name.eq_ignore_ascii_case(&payload_name)
         } else {
             Path::new(&entry_name)
@@ -207,19 +297,14 @@ fn resolve_zip_payload_source(
         if !matches {
             continue;
         }
-        if found.is_some() {
-            return Err(format!(
-                "payload is ambiguous under discovered payload roots: {payload}"
-            ));
-        }
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes).map_err(|error| {
             format!(
-                "failed to read payload {payload} from {}: {error}",
+                "failed to read payload {payload_label} from {}: {error}",
                 archive_path.display()
             )
         })?;
-        found = Some(ReplacementSource::memory(
+        found.push(ReplacementSource::memory(
             format!("{}!{}", archive_path.display(), entry_name),
             bytes,
         ));
@@ -248,4 +333,62 @@ pub fn active_character() -> Option<Oppw4ActiveCharacter> {
         }
     }
     crate::active_character::snapshot()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use tempfile::tempdir;
+
+    #[test]
+    fn exact_zip_payload_resolves_archive_entry_without_cross_archive_ambiguity() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        std::fs::create_dir_all(&mods).expect("mods dir");
+        let first = mods.join("first.zip");
+        let second = mods.join("second.zip");
+        write_zip_entry(&first, "MaterialEditor/shared.g1t", b"first");
+        write_zip_entry(&second, "MaterialEditor/shared.g1t", b"second");
+
+        set_context(GameContext {
+            mods_root: Some(mods.clone()),
+            payload_archives: vec![first.clone(), second],
+            ..GameContext::default()
+        });
+
+        let source = resolve_mod_payload_source("zip:first.zip!MaterialEditor/shared.g1t")
+            .expect("exact payload");
+        assert_eq!(source.payload_size().expect("payload size"), 5);
+    }
+
+    #[test]
+    fn exact_zip_payload_allows_bang_in_archive_name() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        std::fs::create_dir_all(&mods).expect("mods dir");
+        let archive = mods.join("Boku wa Dokuta, Toni Toni Choppa!.zip");
+        write_zip_entry(&archive, "MaterialEditor/chopper.g1t", b"chopper");
+
+        set_context(GameContext {
+            mods_root: Some(mods),
+            payload_archives: vec![archive],
+            ..GameContext::default()
+        });
+
+        let source = resolve_mod_payload_source(
+            "zip:Boku wa Dokuta, Toni Toni Choppa!.zip!MaterialEditor/chopper.g1t",
+        )
+        .expect("exact payload with bang");
+        assert_eq!(source.payload_size().expect("payload size"), 7);
+    }
+    fn write_zip_entry(path: &Path, name: &str, bytes: &[u8]) {
+        let file = std::fs::File::create(path).expect("zip file");
+        let mut writer = zip::ZipWriter::new(file);
+        writer
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .expect("zip entry");
+        writer.write_all(bytes).expect("zip payload");
+        writer.finish().expect("finish zip");
+    }
 }

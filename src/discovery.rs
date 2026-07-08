@@ -114,8 +114,11 @@ impl ModDiscovery {
             let unpacked_root = self.unpack_zip_mod_from_root(mods_root, &zip_path)?;
             if unpacked_root.join("mod.toml").is_file() {
                 push_project_from_manifest(&unpacked_root, output);
-            } else if let Some(script) = legacy::build_legacy_script(&unpacked_root, &unpacked_root)
-                .map_err(DiscoveryError::LegacyScript)?
+            } else if let Some(script) = legacy::build_legacy_archive_script(
+                &unpacked_root,
+                &zip_payload_prefix(mods_root, &zip_path),
+            )
+            .map_err(DiscoveryError::LegacyScript)?
             {
                 output.payload_archives.push(zip_path.clone());
                 pending_repacks.push(PendingZipRepack {
@@ -362,6 +365,12 @@ fn project_from_manifest(mod_dir: &Path) -> Result<DiscoveredMod, DiscoveryError
 
 fn generated_ts_zip_name(script_id: &str) -> String {
     format!(".ltsdk-generated/{}.ts", sanitize_file_name(script_id))
+}
+
+fn zip_payload_prefix(mods_root: &Path, zip_path: &Path) -> String {
+    let relative = zip_path.strip_prefix(mods_root).unwrap_or(zip_path);
+    let archive = relative_path_to_zip_name(relative).unwrap_or_else(|| zip_package_stem(zip_path));
+    format!("zip:{archive}")
 }
 
 fn zip_entry_text_matches(
@@ -1024,8 +1033,16 @@ mod tests {
                 .join("b__skin")
                 .exists()
         );
-        assert_zip_contains(&first_zip, ".ltsdk-generated/legacy_a__skin.ts");
-        assert_zip_contains(&second_zip, ".ltsdk-generated/legacy_b__skin.ts");
+        assert_zip_entry_text_contains(
+            &first_zip,
+            ".ltsdk-generated/legacy_a__skin.ts",
+            "zip:a/skin.zip!CharacterEditor/MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t",
+        );
+        assert_zip_entry_text_contains(
+            &second_zip,
+            ".ltsdk-generated/legacy_b__skin.ts",
+            "zip:b/skin.zip!CharacterEditor/MPR_Bound_Character_MPLC012Newgate_hair_kidsalb.g1t",
+        );
     }
     #[test]
     fn discovery_rewrites_invalid_generated_ts_entry() {
@@ -1169,7 +1186,7 @@ mod tests {
         assert_zip_entry_text_contains(
             &zip_path,
             ".ltsdk-generated/legacy_green_gura.ts",
-            "RRPreview/0x26bc2a3d.g1t",
+            "zip:green_gura.zip!RRPreview/0x26bc2a3d.g1t",
         );
         assert!(
             !temp
