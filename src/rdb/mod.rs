@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::diagnostics;
 use crate::linkdata::{HostRegisterFileProviderFn, Oppw4FileProvider};
+use crate::{diagnostics, game};
 
 pub use address::{RdbAddressSuffix, RdbPayloadTail, parse_block_tail, parse_payload_tail};
 pub use catalog::{NameHashEntry, parse_name_hash_catalog};
@@ -678,7 +678,60 @@ fn catalog_by_lower_name() -> &'static BTreeMap<String, NameHashEntry> {
 }
 
 fn catalog_entries() -> &'static [NameHashEntry] {
-    CATALOG_ENTRIES.get_or_init(|| parse_name_hash_catalog(include_bytes!("name_hash_catalog.txt")))
+    CATALOG_ENTRIES
+        .get_or_init(|| match load_name_hash_catalog() {
+            Ok(entries) => entries,
+            Err(error) => {
+                diagnostics::error(
+                    "rdb",
+                    format!("failed to load RDB name hash catalog: {error}"),
+                );
+                Vec::new()
+            }
+        })
+        .as_slice()
+}
+
+fn load_name_hash_catalog() -> Result<Vec<NameHashEntry>, String> {
+    let path = name_hash_catalog_candidates()
+        .into_iter()
+        .find(|path| path.is_file())
+        .ok_or_else(|| "oppw4-data/name_hash_catalog.txt not found".to_string())?;
+    let bytes = std::fs::read(&path)
+        .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
+    let entries = parse_name_hash_catalog(&bytes);
+    if entries.is_empty() {
+        return Err(format!("{} did not contain any RDB names", path.display()));
+    }
+    diagnostics::write_log(format!(
+        "loaded RDB name hash catalog from {} entries={}",
+        path.display(),
+        entries.len()
+    ));
+    Ok(entries)
+}
+
+fn name_hash_catalog_candidates() -> Vec<PathBuf> {
+    let context = game::context();
+    let mut candidates = Vec::new();
+    if let Some(plugin_root) = context.plugin_root {
+        candidates.push(plugin_root.join("oppw4-data").join("name_hash_catalog.txt"));
+    }
+    if let Some(game_root) = context.game_root {
+        candidates.push(
+            game_root
+                .join("plugins")
+                .join("sdk")
+                .join("oppw4-data")
+                .join("name_hash_catalog.txt"),
+        );
+    }
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("oppw4-data")
+            .join("name_hash_catalog.txt"),
+    );
+    candidates
 }
 
 fn rdb_root(game_root: &Path) -> PathBuf {

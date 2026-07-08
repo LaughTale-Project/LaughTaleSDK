@@ -62,7 +62,7 @@ La base est propre et utilisable pour continuer contrat par contrat. Elle n'est 
 
 ### RDB / costumes
 
-- `rdb.replace` valide les targets avec `src/rdb/name_hash_catalog.txt`.
+- `rdb.replace` valide les targets avec `oppw4-data/name_hash_catalog.txt`.
 - `rdb.replace` refuse les payloads absolus ou avec `..` avant d'enregistrer quoi que ce soit.
 - Le provider `ltsdk2.rdb` est enregistre au boot FFI.
 - Le provider patch les index `.rdb` comme l'ancien patcher.

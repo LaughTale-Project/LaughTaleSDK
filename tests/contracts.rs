@@ -1125,40 +1125,49 @@ export function bootStatus() {
     runtime.shutdown().expect("shutdown runtime");
 }
 #[test]
-fn load_mods_from_root_restores_payload_roots_after_script_failure() {
+fn load_mods_from_root_skips_broken_script_and_keeps_loading_valid_mods() {
     let _guard = test_lock();
     let temp = tempdir().expect("create temp dir");
+    let mods_root = temp.path().join("mods");
     let sentinel = temp.path().join("sentinel_payload_root");
     std::fs::create_dir_all(&sentinel).expect("create sentinel root");
-    let mod_dir = temp.path().join("mods").join("broken_mod");
-    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    write_test_mod(mods_root.join("good_mod"), "good_mod", "good");
+    let broken_dir = mods_root.join("broken_mod");
+    std::fs::create_dir_all(&broken_dir).expect("create mod dir");
     std::fs::write(
-        mod_dir.join("mod.toml"),
+        broken_dir.join("mod.toml"),
         r#"id = "broken_mod"
 entry = "main.ts"
 "#,
     )
     .expect("write mod manifest");
-    std::fs::write(mod_dir.join("main.ts"), "export function broken( {\n")
+    std::fs::write(broken_dir.join("main.ts"), "export function broken( {\n")
         .expect("write broken entry");
     game::set_context(GameContext {
-        mods_root: Some(temp.path().join("mods")),
+        mods_root: Some(mods_root),
         payload_roots: vec![sentinel.clone()],
         ..GameContext::default()
     });
 
     let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
         .expect("create runtime");
-    let error = runtime
+    let snapshots = runtime
         .load_mods_from_root(temp.path())
-        .expect_err("broken discovered mod must fail");
+        .expect("broken discovered mod should be skipped");
+    let good = runtime
+        .vm()
+        .call_function("good_mod", "tag", Vec::new())
+        .expect("call good mod");
 
-    assert!(matches!(
-        error,
-        ltsdk::manifest::ModLoadError::LoadScript { .. }
-    ));
-    assert!(error.to_string().contains("broken_mod"));
-    assert_eq!(game::context().payload_roots, vec![sentinel]);
+    assert_eq!(
+        snapshots
+            .iter()
+            .map(|snapshot| snapshot.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["good_mod"]
+    );
+    assert_eq!(good, json!("good:zoro"));
+    assert!(game::context().payload_roots.contains(&sentinel));
     runtime.shutdown().expect("shutdown runtime");
 }
 #[test]
@@ -1195,6 +1204,27 @@ fn runtime_loads_all_mods_from_root_mods_directory() {
     runtime.shutdown().expect("shutdown runtime");
 }
 
+#[test]
+fn runtime_loads_more_than_default_rustts_script_limit() {
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
+    let temp = tempdir().expect("create temp dir");
+    for index in 0..40 {
+        let id = format!("bulk_mod_{index:02}");
+        write_test_mod(temp.path().join("mods").join(&id), &id, &id);
+    }
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    let snapshots = runtime
+        .load_mods_from_root(temp.path())
+        .expect("load discovered mods");
+
+    assert_eq!(snapshots.len(), 40);
+    assert_eq!(snapshots[0].id, "bulk_mod_00");
+    assert_eq!(snapshots[39].id, "bulk_mod_39");
+    runtime.shutdown().expect("shutdown runtime");
+}
 fn write_test_mod(path: std::path::PathBuf, id: &str, tag: &str) {
     std::fs::create_dir_all(&path).expect("create mod dir");
     std::fs::write(

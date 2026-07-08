@@ -3,10 +3,11 @@
 use crate::contracts::{
     GameTick, PlayerCharacterChanged, PlayerCharacterChangedPayload, register_ltsdk_contracts,
 };
+use crate::diagnostics;
 use crate::discovery::{DiscoveredMod, ModDiscovery};
 use crate::game;
 use crate::manifest::{ModLoadError, ModManifest};
-use rustts::{RustTs, ScriptSnapshot, VmError, VmOptions};
+use rustts::{RustTs, ScriptRetentionPolicy, ScriptSnapshot, VmError, VmOptions};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,6 +15,7 @@ use std::path::{Path, PathBuf};
 pub struct LtsdkRuntimeOptions {
     pub cache_dir: PathBuf,
     pub worker_threads: usize,
+    pub max_scripts_per_worker: usize,
     pub discovery_cache_dir: PathBuf,
 }
 
@@ -23,6 +25,7 @@ impl LtsdkRuntimeOptions {
         Self {
             cache_dir: cache_dir.into(),
             worker_threads: 1,
+            max_scripts_per_worker: 512,
             discovery_cache_dir: PathBuf::new(),
         }
     }
@@ -44,6 +47,7 @@ impl LtsdkRuntime {
         let vm = RustTs::new(VmOptions {
             cache_dir: cache_dir.clone(),
             worker_threads: options.worker_threads,
+            max_scripts_per_worker: options.max_scripts_per_worker,
             ..VmOptions::default()
         })?;
         register_ltsdk_contracts(vm.registry())?;
@@ -113,20 +117,53 @@ impl LtsdkRuntime {
                     .map_err(|source| ModLoadError::LoadScript { id, source }),
                 DiscoveredMod::GeneratedScript { id, source, .. } => self
                     .vm
-                    .load_script(id.clone(), with_mod_prelude(&source))
+                    .load_script_with_policy(
+                        id.clone(),
+                        with_mod_prelude(&source),
+                        ScriptRetentionPolicy::DemountWhenIdle,
+                    )
                     .map_err(|source| ModLoadError::LoadScript { id, source }),
             };
             match snapshot {
-                Ok(snapshot) => snapshots.push(snapshot),
+                Ok(snapshot) => {
+                    if let Err(error) = self.unload_script_without_subscriptions(&snapshot.id) {
+                        diagnostics::error(
+                            "runtime",
+                            format!(
+                                "failed to demount idle script id={} error={error}",
+                                snapshot.id
+                            ),
+                        );
+                    }
+                    snapshots.push(snapshot);
+                }
                 Err(error) => {
-                    game::set_context(previous_context);
-                    return Err(error);
+                    diagnostics::error(
+                        "runtime",
+                        format!("skipping mod after script load failure error={error}"),
+                    );
                 }
             }
         }
         Ok(snapshots)
     }
 
+    fn unload_script_without_subscriptions(&self, script_id: &str) -> Result<bool, VmError> {
+        let snapshot = self.vm.runtime_snapshot()?;
+        let Some(script) = snapshot
+            .scripts
+            .iter()
+            .find(|script| script.script_id == script_id)
+        else {
+            return Ok(false);
+        };
+        if !script.subscriptions.is_empty() {
+            return Ok(false);
+        }
+        self.vm.unload_script(script_id.to_string())?;
+        diagnostics::info("runtime", format!("demounted idle script id={script_id}"));
+        Ok(true)
+    }
     pub fn write_sdk_files(&self, output_dir: impl AsRef<Path>) -> Result<(), VmError> {
         self.vm.registry().write_sdk_files(output_dir)?;
         Ok(())

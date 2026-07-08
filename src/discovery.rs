@@ -7,7 +7,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use crate::{legacy, manifest::ModManifest};
+use crate::{diagnostics, legacy, manifest::ModManifest};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DiscoveredMod {
@@ -90,8 +90,7 @@ impl ModDiscovery {
                 continue;
             }
             if path.join("mod.toml").is_file() {
-                output.payload_roots.push(path.clone());
-                output.mods.push(project_from_manifest(&path)?);
+                push_project_from_manifest(&path, output);
             } else if let Some(script) = legacy::build_legacy_script(mods_root, &path)
                 .map_err(DiscoveryError::LegacyScript)?
             {
@@ -114,8 +113,7 @@ impl ModDiscovery {
         for zip_path in collect_zip_paths(mods_root) {
             let unpacked_root = self.unpack_zip_mod_from_root(mods_root, &zip_path)?;
             if unpacked_root.join("mod.toml").is_file() {
-                output.payload_roots.push(unpacked_root.clone());
-                output.mods.push(project_from_manifest(&unpacked_root)?);
+                push_project_from_manifest(&unpacked_root, output);
             } else if let Some(script) = legacy::build_legacy_script(&unpacked_root, &unpacked_root)
                 .map_err(DiscoveryError::LegacyScript)?
             {
@@ -311,6 +309,22 @@ fn resolve_zip_path(mods_root: &Path, zip_path: &Path) -> Result<PathBuf, Discov
     }
     Ok(mods_root.join(relative))
 }
+fn push_project_from_manifest(mod_dir: &Path, output: &mut DiscoveryOutput) {
+    match project_from_manifest(mod_dir) {
+        Ok(project) => {
+            output.payload_roots.push(mod_dir.to_path_buf());
+            output.mods.push(project);
+        }
+        Err(error) => diagnostics::error(
+            "discovery",
+            format!(
+                "skipping mod after manifest read failure path={} error={error}",
+                mod_dir.display()
+            ),
+        ),
+    }
+}
+
 fn project_from_manifest(mod_dir: &Path) -> Result<DiscoveredMod, DiscoveryError> {
     let manifest = ModManifest::read_from_dir(mod_dir).map_err(DiscoveryError::Manifest)?;
     let entry = manifest.entry_path(mod_dir);
@@ -614,6 +628,40 @@ mod tests {
         assert!(output.payload_roots.contains(&mods));
     }
 
+    #[test]
+    fn discovery_skips_directory_project_with_invalid_manifest() {
+        let temp = tempdir().expect("temp dir");
+        let mods = temp.path().join("mods");
+        let valid = mods.join("valid_mod");
+        let invalid = mods.join("old_manifest_mod");
+        fs::create_dir_all(&valid).expect("valid dir");
+        fs::create_dir_all(&invalid).expect("invalid dir");
+        fs::write(
+            valid.join("mod.toml"),
+            "id = \"valid_mod\"\nentry = \"main.ts\"\n",
+        )
+        .expect("valid manifest");
+        fs::write(valid.join("main.ts"), "export const ok = true;\n").expect("valid ts");
+        fs::write(
+            invalid.join("mod.toml"),
+            "[mod]\nid = \"old_manifest_mod\"\nname = \"Old Manifest\"\n\n[entry]\nfile = \"main.js\"\n",
+        )
+        .expect("invalid manifest");
+        fs::write(invalid.join("main.js"), "export const old = true;\n").expect("old js");
+
+        let output = ModDiscovery::new(temp.path(), temp.path().join("cache").join("discovery"))
+            .discover()
+            .expect("invalid manifest should be skipped");
+
+        assert_eq!(
+            output
+                .mods
+                .iter()
+                .map(DiscoveredMod::id)
+                .collect::<Vec<_>>(),
+            vec!["valid_mod"]
+        );
+    }
     #[test]
     fn discovery_rejects_duplicate_mod_ids() {
         let temp = tempdir().expect("temp dir");

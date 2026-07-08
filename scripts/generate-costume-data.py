@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate LTSDK costume metadata from the embedded RDB name/hash catalog.
+"""Generate LTSDK costume metadata from the OPPW4 RDB name/hash catalog.
 
 This script intentionally uses heuristics: the RDB catalog knows asset names and
 hashes, but not a formal character/costume schema. The generated JSON should be
@@ -323,7 +323,7 @@ def bundle_to_json(bundle: CostumeBundle) -> dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate OPPW4 costume metadata")
     parser.add_argument("--characters", type=Path, default=Path("src/data/characters.generated.json"))
-    parser.add_argument("--catalog", type=Path, default=Path("src/rdb/name_hash_catalog.txt"))
+    parser.add_argument("--catalog", type=Path, default=Path("oppw4-data/name_hash_catalog.txt"))
     parser.add_argument("--output", type=Path, default=Path("oppw4-data/costumes.generated.json"))
     args = parser.parse_args()
 
@@ -355,3 +355,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
