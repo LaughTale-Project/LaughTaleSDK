@@ -4,10 +4,13 @@ use crate::contracts::{
     GameTick, PlayerCharacterChanged, PlayerCharacterChangedPayload, register_ltsdk_contracts,
 };
 use crate::diagnostics;
-use crate::discovery::{DiscoveredMod, ModDiscovery};
+use crate::discovery::{DiscoveredMod, DiscoveryOutput, ModDiscovery};
 use crate::game;
 use crate::manifest::{ModLoadError, ModManifest};
-use rustts::{RustTs, ScriptRetentionPolicy, ScriptSnapshot, VmError, VmOptions};
+use rustts::{
+    RustTs, ScriptRetentionPolicy, ScriptSnapshot, VmError, VmOptions, VmProcessMemoryStats,
+    VmQuickJsMemoryStats, VmStats,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +31,13 @@ impl LtsdkRuntimeOptions {
             max_scripts_per_worker: 512,
             discovery_cache_dir: PathBuf::new(),
         }
+    }
+
+    #[must_use]
+    pub fn with_discovery_capacity(mut self, discovered: &DiscoveryOutput) -> Self {
+        self.max_scripts_per_worker =
+            required_max_scripts_per_worker(self.worker_threads, discovered.script_count());
+        self
     }
 }
 
@@ -95,6 +105,24 @@ impl LtsdkRuntime {
         let discovered = ModDiscovery::new(root.as_ref(), self.discovery_cache_dir.clone())
             .discover()
             .map_err(|error| ModLoadError::Discovery(Box::new(error)))?;
+        diagnostics::info(
+            "runtime",
+            format!(
+                "discovery done scripts={} project_mods={} generated_scripts={} payload_roots={} payload_archives={}",
+                discovered.script_count(),
+                discovered.project_count(),
+                discovered.generated_script_count(),
+                discovered.payload_roots.len(),
+                discovered.payload_archives.len()
+            ),
+        );
+        self.load_discovered_mods(discovered)
+    }
+
+    pub fn load_discovered_mods(
+        &self,
+        discovered: DiscoveryOutput,
+    ) -> Result<Vec<ScriptSnapshot>, ModLoadError> {
         let previous_context = game::context();
         let mut loading_context = previous_context.clone();
         loading_context
@@ -145,7 +173,45 @@ impl LtsdkRuntime {
                 }
             }
         }
+        self.log_stats_summary("runtime", "load_mods_from_root");
         Ok(snapshots)
+    }
+
+    pub fn stats(&self) -> Result<VmStats, VmError> {
+        self.vm.stats()
+    }
+
+    pub fn log_stats_summary(&self, target: &str, label: &str) {
+        let Ok(stats) = self.stats() else {
+            diagnostics::warn(target, format!("stats collection failed label={label}"));
+            return;
+        };
+        let process_memory = stats
+            .process_memory
+            .or_else(current_process_memory_fallback);
+        let sync_memory_bytes = total_quickjs_bytes(&stats, |worker| worker.sync_quickjs_memory);
+        let async_memory_bytes = total_quickjs_bytes(&stats, |worker| worker.async_quickjs_memory);
+        let process_summary = process_memory
+            .map(|memory| {
+                format!(
+                    " rss_mib={:.1} virt_mib={:.1}",
+                    bytes_to_mib(memory.resident_bytes),
+                    bytes_to_mib(memory.virtual_bytes)
+                )
+            })
+            .unwrap_or_default();
+        diagnostics::info(
+            target,
+            format!(
+                "stats label={label} loaded_scripts={} active_scripts={} workers={} cache_entries={} quickjs_sync_mib={:.1} quickjs_async_mib={:.1}{process_summary}",
+                stats.loaded_scripts,
+                stats.memory.active_scripts,
+                stats.worker_count,
+                stats.cache_entries,
+                bytes_to_mib(sync_memory_bytes),
+                bytes_to_mib(async_memory_bytes),
+            ),
+        );
     }
 
     fn unload_script_without_subscriptions(&self, script_id: &str) -> Result<bool, VmError> {
@@ -232,4 +298,108 @@ fn sanitize_wrapper_id(id: &str) -> String {
             }
         })
         .collect()
+}
+
+fn required_max_scripts_per_worker(worker_threads: usize, script_count: usize) -> usize {
+    let workers = worker_threads.max(1);
+    script_count.div_ceil(workers).saturating_add(32).max(64)
+}
+
+fn total_quickjs_bytes(
+    stats: &VmStats,
+    selector: impl Fn(&rustts::VmWorkerStats) -> Option<VmQuickJsMemoryStats>,
+) -> u64 {
+    stats
+        .workers
+        .iter()
+        .filter_map(selector)
+        .map(|memory| memory.memory_used_bytes)
+        .sum()
+}
+
+fn bytes_to_mib(bytes: u64) -> f64 {
+    bytes as f64 / (1024.0 * 1024.0)
+}
+
+fn current_process_memory_fallback() -> Option<VmProcessMemoryStats> {
+    #[cfg(target_os = "linux")]
+    {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let resident_bytes = parse_linux_status_bytes(&status, "VmRSS:")?;
+        let virtual_bytes = parse_linux_status_bytes(&status, "VmSize:")?;
+        return Some(VmProcessMemoryStats {
+            resident_bytes,
+            virtual_bytes,
+        });
+    }
+    #[cfg(windows)]
+    {
+        return current_process_memory_windows();
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn parse_linux_status_bytes(status: &str, prefix: &str) -> Option<u64> {
+    let kib = status
+        .lines()
+        .find_map(|line| line.strip_prefix(prefix))
+        .and_then(|value| value.split_whitespace().next())
+        .and_then(|value| value.parse::<u64>().ok())?;
+    Some(kib * 1024)
+}
+
+#[cfg(windows)]
+fn current_process_memory_windows() -> Option<VmProcessMemoryStats> {
+    #[repr(C)]
+    struct ProcessMemoryCountersEx {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set_size: usize,
+        working_set_size: usize,
+        quota_peak_paged_pool_usage: usize,
+        quota_paged_pool_usage: usize,
+        quota_peak_non_paged_pool_usage: usize,
+        quota_non_paged_pool_usage: usize,
+        pagefile_usage: usize,
+        peak_pagefile_usage: usize,
+        private_usage: usize,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+    }
+
+    #[link(name = "psapi")]
+    unsafe extern "system" {
+        fn GetProcessMemoryInfo(
+            process: *mut std::ffi::c_void,
+            counters: *mut ProcessMemoryCountersEx,
+            size: u32,
+        ) -> i32;
+    }
+
+    let mut counters = ProcessMemoryCountersEx {
+        cb: std::mem::size_of::<ProcessMemoryCountersEx>() as u32,
+        page_fault_count: 0,
+        peak_working_set_size: 0,
+        working_set_size: 0,
+        quota_peak_paged_pool_usage: 0,
+        quota_paged_pool_usage: 0,
+        quota_peak_non_paged_pool_usage: 0,
+        quota_non_paged_pool_usage: 0,
+        pagefile_usage: 0,
+        peak_pagefile_usage: 0,
+        private_usage: 0,
+    };
+    let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
+    if ok == 0 {
+        return None;
+    }
+    Some(VmProcessMemoryStats {
+        resident_bytes: counters.working_set_size as u64,
+        virtual_bytes: counters.private_usage as u64,
+    })
 }

@@ -69,6 +69,55 @@ pub(crate) struct RdbReplacementValidation {
     pub payload_source: ReplacementSource,
     pub payload_size: u64,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct VirtualReplacementTemplate {
+    archive_name: String,
+    file_name: String,
+    hash: u32,
+    rdb_block_offset: usize,
+    original_data_offset: u32,
+    original_bin_offset: Option<u32>,
+    original_bin_size: Option<u32>,
+    rdb_tail_offset: Option<usize>,
+    original_tail: Option<String>,
+    virtual_prefix: Option<Vec<u8>>,
+}
+
+impl VirtualReplacementTemplate {
+    fn from_virtual_replacement(replacement: &VirtualReplacement) -> Self {
+        Self {
+            archive_name: replacement.archive_name.clone(),
+            file_name: replacement.file_name.clone(),
+            hash: replacement.hash,
+            rdb_block_offset: replacement.rdb_block_offset,
+            original_data_offset: replacement.original_data_offset,
+            original_bin_offset: replacement.original_bin_offset,
+            original_bin_size: replacement.original_bin_size,
+            rdb_tail_offset: replacement.rdb_tail_offset,
+            original_tail: replacement.original_tail.clone(),
+            virtual_prefix: replacement.virtual_prefix.clone(),
+        }
+    }
+
+    fn instantiate(&self, source: ReplacementSource, payload_size: u64) -> VirtualReplacement {
+        VirtualReplacement {
+            archive_name: self.archive_name.clone(),
+            file_name: self.file_name.clone(),
+            source,
+            mod_size: Some(payload_size),
+            hash: self.hash,
+            rdb_block_offset: self.rdb_block_offset,
+            original_data_offset: self.original_data_offset,
+            original_bin_offset: self.original_bin_offset,
+            original_bin_size: self.original_bin_size,
+            virtual_bin_offset: None,
+            rdb_tail_offset: self.rdb_tail_offset,
+            original_tail: self.original_tail.clone(),
+            virtual_prefix: self.virtual_prefix.clone(),
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct RdbReplacement {
     plugin_id: String,
@@ -85,6 +134,7 @@ struct RdbBackend {
     replacements: BTreeMap<String, RdbReplacement>,
     manager: VirtualManager,
     handle_sources: BTreeMap<u64, ReplacementSource>,
+    virtual_replacement_cache: BTreeMap<String, Option<VirtualReplacementTemplate>>,
 }
 
 pub fn initialize(game_root: PathBuf) {
@@ -197,6 +247,7 @@ impl RdbBackend {
         self.replacements.clear();
         self.manager = VirtualManager::default();
         self.handle_sources.clear();
+        self.virtual_replacement_cache.clear();
     }
 
     #[allow(dead_code)]
@@ -319,12 +370,27 @@ impl RdbBackend {
         })
     }
     fn resolve_virtual_replacement(
-        &self,
+        &mut self,
         target_name: &str,
         source: ReplacementSource,
         payload_size: u64,
     ) -> Option<VirtualReplacement> {
-        let game_root = self.game_root.as_ref()?;
+        let cache_key = target_name.to_ascii_lowercase();
+        if !self.virtual_replacement_cache.contains_key(&cache_key) {
+            self.populate_virtual_replacement_cache(target_name);
+        }
+        self.virtual_replacement_cache
+            .get(&cache_key)
+            .and_then(|cached| cached.as_ref())
+            .map(|template| template.instantiate(source, payload_size))
+    }
+
+    fn populate_virtual_replacement_cache(&mut self, target_name: &str) {
+        let Some(game_root) = self.game_root.as_ref() else {
+            self.virtual_replacement_cache
+                .insert(target_name.to_ascii_lowercase(), None);
+            return;
+        };
         let rdb_root = rdb_root(game_root);
         for archive in ARCHIVES {
             let rdb_path = rdb_root.join(format!("{archive}.rdb"));
@@ -343,13 +409,20 @@ impl RdbBackend {
             if let Some(replacement) = build_virtualization_table_from_source(
                 &scan,
                 target_name,
-                source.clone(),
-                payload_size,
+                ReplacementSource::memory("rdb-template", Vec::new()),
+                0,
             ) {
-                return Some(replacement);
+                self.virtual_replacement_cache.insert(
+                    target_name.to_ascii_lowercase(),
+                    Some(VirtualReplacementTemplate::from_virtual_replacement(
+                        &replacement,
+                    )),
+                );
+                return;
             }
         }
-        None
+        self.virtual_replacement_cache
+            .insert(target_name.to_ascii_lowercase(), None);
     }
 
     fn rebuild_manager(&mut self) {

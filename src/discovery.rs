@@ -236,6 +236,31 @@ impl DiscoveredMod {
             Self::Project { id, .. } | Self::GeneratedScript { id, .. } => id,
         }
     }
+
+    pub fn is_project(&self) -> bool {
+        matches!(self, Self::Project { .. })
+    }
+
+    pub fn is_generated_script(&self) -> bool {
+        matches!(self, Self::GeneratedScript { .. })
+    }
+}
+
+impl DiscoveryOutput {
+    pub fn script_count(&self) -> usize {
+        self.mods.len()
+    }
+
+    pub fn project_count(&self) -> usize {
+        self.mods.iter().filter(|entry| entry.is_project()).count()
+    }
+
+    pub fn generated_script_count(&self) -> usize {
+        self.mods
+            .iter()
+            .filter(|entry| entry.is_generated_script())
+            .count()
+    }
 }
 
 #[derive(Debug)]

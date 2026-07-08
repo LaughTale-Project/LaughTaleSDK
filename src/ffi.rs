@@ -1,6 +1,7 @@
 //! Minimal C ABI exported by `sdk.dll`.
 
 use crate::diagnostics;
+use crate::discovery::ModDiscovery;
 use crate::game::{self, GameContext};
 use crate::linkdata::HostRegisterFileProviderFn;
 use crate::{LtsdkRuntime, LtsdkRuntimeOptions};
@@ -410,7 +411,44 @@ fn initialize_ltsdk_runtime(
         }
     }
 
-    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(cache_dir)).map_err(|error| {
+    let discovered = if let Some(mod_root) = mod_root {
+        let discovery_started = Instant::now();
+        let discovered = ModDiscovery::new(mod_root, cache_dir.join("discovery"))
+            .discover()
+            .map_err(|error| {
+                diagnostics::error("runtime", format!("discovery failed error={error}"));
+                eprintln!("LTSDK failed to discover boot mods: {error}");
+                LTSDK_ERR_RUNTIME
+            })?;
+        diagnostics::info(
+            "runtime",
+            format!(
+                "discovery prepared scripts={} project_mods={} generated_scripts={} payload_roots={} payload_archives={} duration_ms={}",
+                discovered.script_count(),
+                discovered.project_count(),
+                discovered.generated_script_count(),
+                discovered.payload_roots.len(),
+                discovered.payload_archives.len(),
+                discovery_started.elapsed().as_millis(),
+            ),
+        );
+        Some(discovered)
+    } else {
+        None
+    };
+
+    let options = discovered.as_ref().map_or_else(
+        || LtsdkRuntimeOptions::new(&cache_dir),
+        |discovered| LtsdkRuntimeOptions::new(&cache_dir).with_discovery_capacity(discovered),
+    );
+    diagnostics::info(
+        "runtime",
+        format!(
+            "vm capacity worker_threads={} max_scripts_per_worker={}",
+            options.worker_threads, options.max_scripts_per_worker
+        ),
+    );
+    let runtime = LtsdkRuntime::new(options).map_err(|error| {
         diagnostics::error("runtime", format!("vm init failed error={error}"));
         eprintln!("LTSDK failed to initialize: {error}");
         LTSDK_ERR_RUNTIME
@@ -419,10 +457,11 @@ fn initialize_ltsdk_runtime(
         "runtime",
         format!("vm ready duration_ms={}", started.elapsed().as_millis()),
     );
-    if let Some(mod_root) = mod_root {
+    runtime.log_stats_summary("runtime", "vm_ready");
+    if let Some(discovered) = discovered {
         let load_started = Instant::now();
-        diagnostics::info("runtime", format!("load mods root={}", mod_root.display()));
-        runtime.load_mods_from_root(mod_root).map_err(|error| {
+        diagnostics::info("runtime", "load discovered mods start");
+        runtime.load_discovered_mods(discovered).map_err(|error| {
             diagnostics::error("runtime", format!("load mods failed error={error}"));
             eprintln!("LTSDK failed to load boot mods: {error}");
             LTSDK_ERR_RUNTIME
@@ -434,6 +473,7 @@ fn initialize_ltsdk_runtime(
                 load_started.elapsed().as_millis()
             ),
         );
+        runtime.log_stats_summary("runtime", "load_mods_done");
     }
 
     let Ok(mut guard) = runtime_cell.lock() else {
@@ -479,6 +519,7 @@ fn event_pump() {
     let mut previous_sequence = 0u64;
     let mut last_tick = Instant::now();
     let mut no_active_frames = 0u64;
+    let mut last_stats_frame = 0u64;
 
     loop {
         std::thread::sleep(Duration::from_millis(16));
@@ -503,6 +544,10 @@ fn event_pump() {
             delta_seconds: delta.as_secs_f32(),
         }) {
             diagnostics::warn("events", format!("game.tick emit failed: {error}"));
+        }
+        if frame == 1 || frame.saturating_sub(last_stats_frame) >= 300 {
+            runtime.log_stats_summary("runtime", "event_pump");
+            last_stats_frame = frame;
         }
 
         if let Some(active) = game::active_character() {
