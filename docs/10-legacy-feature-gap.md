@@ -67,6 +67,10 @@ Deux missions sont réellement renseignées (`mission_0035` et `mission_0077`).
 Ce n'est pas un catalogue complet, mais le format et les outils de validation
 sont réutilisables.
 
+Le plan de confirmation des IDs runtime, les logs attendus et le passage vers
+des identifiants canoniques sont détaillés dans
+`docs/12-mission-runtime-ids.md`.
+
 **API cible :**
 
 ```ts

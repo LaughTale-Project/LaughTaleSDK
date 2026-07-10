@@ -151,6 +151,7 @@ La génération passe par `RustTS`; LTSDK-2.0 ne possède pas son propre génér
 - `docs/08-modder-quickstart.md`: usage minimal pour écrire un mod TypeScript LTSDK-2.0.
 - `docs/10-legacy-feature-gap.md`: différentiel priorisé des fonctionnalités intéressantes encore absentes, avec sources et APIs cibles.
 - `docs/11-mission-rank-counter.md`: contrats mission et compteur de rang custom, cycle de vie et limites actuelles.
+- `docs/12-mission-runtime-ids.md`: IDs mémoire des missions, points à confirmer en jeu et plan du mission debug finder.
 
 ### Générer la prochaine DLL
 

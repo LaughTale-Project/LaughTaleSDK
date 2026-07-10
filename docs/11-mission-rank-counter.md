@@ -92,3 +92,5 @@ grade atomique calculé avant son passage.
   multi-version.
 
 Le reste du backlog est détaillé dans `docs/10-legacy-feature-gap.md`.
+La stratégie de découverte et de stabilisation des IDs mission est détaillée
+dans `docs/12-mission-runtime-ids.md`.
