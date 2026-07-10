@@ -512,7 +512,10 @@ fn spawn_event_pump() {
 }
 
 fn event_pump() {
-    use crate::contracts::{GameTickPayload, PlayerCharacterChangedPayload};
+    use crate::contracts::{
+        GameTickPayload, MissionEndPayload, MissionStartPayload, PlayerCharacterChangedPayload,
+    };
+    use crate::mission::MissionTransition;
 
     let mut frame = 0u64;
     let mut previous_character_id: Option<String> = None;
@@ -520,6 +523,7 @@ fn event_pump() {
     let mut last_tick = Instant::now();
     let mut no_active_frames = 0u64;
     let mut last_stats_frame = 0u64;
+    let mut mission_refresh_failures = 0u64;
 
     loop {
         std::thread::sleep(Duration::from_millis(16));
@@ -548,6 +552,58 @@ fn event_pump() {
         if frame == 1 || frame.saturating_sub(last_stats_frame) >= 300 {
             runtime.log_stats_summary("runtime", "event_pump");
             last_stats_frame = frame;
+        }
+
+        let mission_transitions = match crate::mission::refresh_from_game() {
+            Ok(transitions) => {
+                mission_refresh_failures = 0;
+                transitions
+            }
+            Err(error) => {
+                mission_refresh_failures = mission_refresh_failures.saturating_add(1);
+                if mission_refresh_failures == 1 || mission_refresh_failures.is_multiple_of(300) {
+                    diagnostics::warn(
+                        "mission",
+                        format!("mission refresh failed count={mission_refresh_failures}: {error}"),
+                    );
+                }
+                Vec::new()
+            }
+        };
+        for transition in mission_transitions {
+            match transition {
+                MissionTransition::Started(mission) => {
+                    crate::rank::begin_mission(mission.clone());
+                    diagnostics::info(
+                        "events",
+                        format!(
+                            "mission.start emit id={} runtime_id={} mode={:?} difficulty={:?} sequence={}",
+                            mission.id,
+                            mission.runtime_id,
+                            mission.mode,
+                            mission.difficulty,
+                            mission.sequence
+                        ),
+                    );
+                    if let Err(error) = runtime.emit_mission_start(&MissionStartPayload { mission })
+                    {
+                        diagnostics::warn("events", format!("mission.start emit failed: {error}"));
+                    }
+                }
+                MissionTransition::Ended(mission) => {
+                    crate::rank::end_mission(mission.sequence);
+                    diagnostics::info(
+                        "events",
+                        format!(
+                            "mission.end emit id={} runtime_id={} sequence={}",
+                            mission.id, mission.runtime_id, mission.sequence
+                        ),
+                    );
+                    if let Err(error) = runtime.emit_mission_end(&MissionEndPayload { mission }) {
+                        diagnostics::warn("events", format!("mission.end emit failed: {error}"));
+                    }
+                }
+            }
         }
 
         if let Some(active) = game::active_character() {
@@ -587,7 +643,7 @@ fn event_pump() {
             }
         } else {
             no_active_frames = no_active_frames.saturating_add(1);
-            if no_active_frames == 1 || no_active_frames % 300 == 0 {
+            if no_active_frames == 1 || no_active_frames.is_multiple_of(300) {
                 diagnostics::warn(
                     "events",
                     format!("active character provider returned none frames={no_active_frames}"),

@@ -75,6 +75,12 @@ game_root/mods/<mod>.zip -> cache discovery -> main.ts -> rdb.replace -> payload
 
 Ce qui n'est pas encore branché: hooks mémoire génériques et données runtime complètes pour tous les domaines. `player.current`, `player.characterChanged`, `game.tick` et le patch LINKDATA via `moveset.replace` ont maintenant une première intégration légère.
 
+La verticale mission/rang possède aussi une première implémentation ciblée :
+`mission.current`, `mission.onStart`, `mission.onEnd` et un `RankCounter`
+TypeScript peuvent remplacer le grade produit par le helper vanilla `count`.
+Les rangs temps/fusion, rewards et catalogues de missions restent documentés
+comme travaux suivants dans `docs/10-legacy-feature-gap.md`.
+
 ## Package et smoke test
 
 Le repo pin le toolchain dans `rust-toolchain.toml` (`nightly-2026-03-06`). Depuis la racine du repo, `cargo` utilisera donc le même toolchain que le script de build.
@@ -143,6 +149,8 @@ La génération passe par `RustTS`; LTSDK-2.0 ne possède pas son propre génér
 - `docs/06-non-goals.md`: ce qu'on ne fait pas dans la première passe.
 - `docs/07-current-status.md`: état actuel après validation in-game et prochains focus.
 - `docs/08-modder-quickstart.md`: usage minimal pour écrire un mod TypeScript LTSDK-2.0.
+- `docs/10-legacy-feature-gap.md`: différentiel priorisé des fonctionnalités intéressantes encore absentes, avec sources et APIs cibles.
+- `docs/11-mission-rank-counter.md`: contrats mission et compteur de rang custom, cycle de vie et limites actuelles.
 
 ### Générer la prochaine DLL
 
@@ -172,6 +180,3 @@ Pour installer directement dans le jeu:
 $env:OPPW4_ROOT = "C:\Games\OPPW4"
 powershell -ExecutionPolicy Bypass -File scripts\build-next-dll.ps1 -InstallGameRoot $env:OPPW4_ROOT
 ```
-
-
-

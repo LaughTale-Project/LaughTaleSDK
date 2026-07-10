@@ -1,0 +1,4 @@
+[mod]
+id = "custom_rank_counter"
+name = "Custom Rank Counter"
+entry = "main.ts"

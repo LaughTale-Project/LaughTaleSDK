@@ -2,12 +2,18 @@ use std::ffi::c_void;
 
 use crate::game;
 
+#[cfg(windows)]
 const MEM_COMMIT: u32 = 0x1000;
+#[cfg(windows)]
 const MEM_RESERVE: u32 = 0x2000;
+#[cfg(windows)]
 const PAGE_EXECUTE_READWRITE: u32 = 0x40;
+#[cfg(windows)]
 const ALLOCATION_GRANULARITY: usize = 0x10000;
+#[cfg(windows)]
 const NEAR_ALLOC_SEARCH_RANGE: usize = 0x0800_0000;
 
+#[cfg(windows)]
 unsafe extern "system" {
     fn VirtualAlloc(
         address: *mut c_void,
@@ -76,15 +82,24 @@ pub(crate) fn write(address: usize, bytes: &[u8]) -> Result<(), String> {
 }
 
 pub(crate) unsafe fn allocate_near_executable_block(hint: usize, len: usize) -> Option<usize> {
-    unsafe { allocate_near(hint, len) }
-        .or_else(|| unsafe { allocate_anywhere(len) })
-        .map(|memory| memory as usize)
+    #[cfg(windows)]
+    {
+        return unsafe { allocate_near(hint, len) }
+            .or_else(|| unsafe { allocate_anywhere(len) })
+            .map(|memory| memory as usize);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (hint, len);
+        None
+    }
 }
 
 pub(crate) unsafe fn write_bytes(address: usize, bytes: &[u8]) {
     unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), address as *mut u8, bytes.len()) };
 }
 
+#[cfg(windows)]
 unsafe fn allocate_near(hint: usize, len: usize) -> Option<*mut c_void> {
     let center = align_down(hint, ALLOCATION_GRANULARITY);
     let mut distance = 0usize;
@@ -107,6 +122,7 @@ unsafe fn allocate_near(hint: usize, len: usize) -> Option<*mut c_void> {
     None
 }
 
+#[cfg(windows)]
 unsafe fn allocate_anywhere(len: usize) -> Option<*mut c_void> {
     let memory = unsafe {
         VirtualAlloc(
@@ -119,6 +135,7 @@ unsafe fn allocate_anywhere(len: usize) -> Option<*mut c_void> {
     if memory.is_null() { None } else { Some(memory) }
 }
 
+#[cfg(windows)]
 fn candidate_addresses(center: usize, distance: usize) -> [usize; 2] {
     [
         center.saturating_add(distance),
@@ -126,6 +143,7 @@ fn candidate_addresses(center: usize, distance: usize) -> [usize; 2] {
     ]
 }
 
+#[cfg(windows)]
 fn align_down(value: usize, alignment: usize) -> usize {
     value & !(alignment - 1)
 }

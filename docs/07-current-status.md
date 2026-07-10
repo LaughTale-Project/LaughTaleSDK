@@ -80,6 +80,14 @@ Contrats presents aujourd'hui:
 - `costume.replace`
 - `player.current`
 - `player.onCharacterChanged`
+- `mission.current`
+- `mission.onStart`
+- `mission.onEnd`
+- `rank.createCounter`
+- `rank.counter.useForCount`
+- `rank.counter.add`
+- `rank.counter.setRequirements`
+- `rank.counter.current`
 - `game.onTick`
 
 Le contrat le plus prouve en jeu aujourd'hui reste `moveset.replace`, parce qu'il a ete observe visuellement dans OPPW4.

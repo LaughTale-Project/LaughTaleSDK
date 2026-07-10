@@ -1,6 +1,8 @@
 use ltsdk::contracts::{
     CharacterFind, CharacterList, CostumeList, CostumeReplace, FxAdd, FxClear, FxDisableAura,
-    FxSetAura, MovesetReplace, PayloadRead, PlayerCharacterChanged, PlayerCurrent, RdbReplace,
+    FxSetAura, MissionCurrent, MovesetReplace, PayloadRead, PlayerCharacterChanged, PlayerCurrent,
+    RankCounterAdd, RankCounterCreate, RankCounterCurrent, RankCounterSetRequirements,
+    RankCounterUseForCount, RdbReplace,
 };
 use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::fx;
@@ -76,6 +78,19 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("export const game = {"));
     assert!(sdk.contains("onTick(handler: HostEventHandler<\"game.tick\">): void"));
     assert!(sdk.contains("return __ctx.on(\"game.tick\", handler);"));
+    assert!(sdk.contains("export const mission = {"));
+    assert!(sdk.contains("current(input: MissionCurrentInput): MissionCurrentOutput"));
+    assert!(sdk.contains("onStart(handler: HostEventHandler<\"mission.start\">): void"));
+    assert!(sdk.contains("onEnd(handler: HostEventHandler<\"mission.end\">): void"));
+    assert!(sdk.contains("export const rank = {"));
+    assert!(sdk.contains("createCounter(input: RankCounterCreateInput): RankCounterHandle"));
+    assert!(
+        sdk.contains("useForCount(input: RankCounterRequirementsInput): RankCounterMutationOutput")
+    );
+    assert!(sdk.contains(
+        "setRequirements(input: RankCounterRequirementsInput): RankCounterMutationOutput"
+    ));
+    assert!(sdk.contains("add(input: RankCounterAddInput): RankCounterMutationOutput"));
     assert!(dts.contains("declare namespace costume"));
     assert!(dts.contains("export function list(input: CostumeListInput): CostumeListOutput"));
     assert!(
@@ -94,7 +109,132 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(dts.contains("export function read(input: PayloadReadInput): PayloadInfo"));
     assert!(dts.contains("\"player.characterChanged\": PlayerCharacterChangedPayload"));
     assert!(dts.contains("\"game.tick\": GameTickPayload"));
+    assert!(dts.contains("\"mission.start\": MissionStartPayload"));
+    assert!(dts.contains("\"mission.end\": MissionEndPayload"));
 
+    runtime.shutdown().expect("shutdown runtime");
+}
+
+#[test]
+fn rank_counter_contracts_follow_the_active_mission_session() {
+    use ltsdk::mission::{DifficultyId, MissionMode, MissionSnapshot};
+
+    let _guard = test_lock();
+    let counter = RankCounterCreate::call(
+        serde_json::from_value(json!({ "name": "style" })).expect("create input"),
+    )
+    .expect("create rank counter");
+
+    ltsdk::rank::begin_mission(MissionSnapshot {
+        sequence: 7,
+        id: "mission_0035".to_string(),
+        runtime_id: 35,
+        mode: MissionMode::FreeLog,
+        difficulty: DifficultyId::Hard,
+    });
+
+    let configured = RankCounterUseForCount::call(
+        serde_json::from_value(json!({
+            "counter": counter,
+            "requirements": { "c": 100, "b": 200, "a": 300, "s": 400, "sPlus": 500 }
+        }))
+        .expect("use counter input"),
+    )
+    .expect("configure counter");
+    assert!(configured.accepted, "{:?}", configured.reason);
+
+    let added = RankCounterAdd::call(
+        serde_json::from_value(json!({ "counter": counter, "points": 450 })).expect("add input"),
+    )
+    .expect("add points");
+    assert!(added.accepted);
+    let snapshot = added.snapshot.expect("counter snapshot");
+    assert_eq!(snapshot.value, 450);
+    assert_eq!(snapshot.grade, Some(ltsdk::rank::RankGrade::S));
+
+    let changed = RankCounterSetRequirements::call(
+        serde_json::from_value(json!({
+            "counter": counter,
+            "requirements": { "c": 50, "b": 100, "a": 150, "s": 200, "sPlus": 400 }
+        }))
+        .expect("requirements input"),
+    )
+    .expect("change requirements");
+    assert_eq!(
+        changed.snapshot.expect("changed snapshot").grade,
+        Some(ltsdk::rank::RankGrade::SPlus)
+    );
+
+    ltsdk::rank::end_mission(7);
+    let rejected = RankCounterAdd::call(
+        serde_json::from_value(json!({ "counter": counter, "points": 1 })).expect("late add input"),
+    )
+    .expect("reject late add");
+    assert!(!rejected.accepted);
+    assert_eq!(
+        rejected.reason.as_deref(),
+        Some("rank counter requires an active mission")
+    );
+
+    let current = RankCounterCurrent::call(
+        serde_json::from_value(json!({ "counter": counter })).expect("current input"),
+    )
+    .expect("read frozen counter");
+    assert!(current.accepted);
+    assert_eq!(
+        current.snapshot.expect("frozen snapshot").phase,
+        ltsdk::rank::RankCounterPhase::Frozen
+    );
+
+    let mission = MissionCurrent::call(serde_json::from_value(json!({})).expect("mission input"))
+        .expect("read mission");
+    assert!(mission.current.is_none());
+}
+
+#[test]
+fn runtime_configures_rank_counter_from_mission_start_callback() {
+    use ltsdk::contracts::MissionStartPayload;
+    use ltsdk::mission::{DifficultyId, MissionMode, MissionSnapshot};
+
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
+    let temp = tempdir().expect("create temp dir");
+    let mod_dir = temp.path().join("mods").join("custom_rank_counter");
+    let example_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join("typescript")
+        .join("custom_rank_counter");
+    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    std::fs::copy(example_dir.join("mod.toml"), mod_dir.join("mod.toml")).expect("copy manifest");
+    std::fs::copy(example_dir.join("main.ts"), mod_dir.join("main.ts")).expect("copy entry");
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    runtime
+        .load_mod_dir(&mod_dir)
+        .expect("load rank counter mod");
+    let mission = MissionSnapshot {
+        sequence: 42,
+        id: "mission_0035".to_string(),
+        runtime_id: 35,
+        mode: MissionMode::FreeLog,
+        difficulty: DifficultyId::Hard,
+    };
+    ltsdk::rank::begin_mission(mission.clone());
+    runtime
+        .emit_mission_start(&MissionStartPayload { mission })
+        .expect("emit mission start");
+
+    let output = runtime
+        .vm()
+        .call_function("custom_rank_counter", "addStylePoints", vec![json!(80_000)])
+        .expect("add style points");
+
+    assert_eq!(output["accepted"], json!(true));
+    assert_eq!(output["snapshot"]["value"], json!(80_000));
+    assert_eq!(output["snapshot"]["grade"], json!("S"));
+
+    ltsdk::rank::end_mission(42);
     runtime.shutdown().expect("shutdown runtime");
 }
 

@@ -42,6 +42,14 @@ La base est propre et utilisable pour continuer contrat par contrat. Elle n'est 
 - `costume.replace`
 - `player.current`
 - `player.onCharacterChanged`
+- `mission.current`
+- `mission.onStart`
+- `mission.onEnd`
+- `rank.createCounter`
+- `rank.counter.useForCount`
+- `rank.counter.add`
+- `rank.counter.setRequirements`
+- `rank.counter.current`
 - `game.onTick`
 
 ### Donnees OPPW4

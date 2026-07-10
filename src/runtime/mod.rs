@@ -1,7 +1,8 @@
 //! Tiny runtime wrapper that wires LTSDK contracts into `RustTS`.
 
 use crate::contracts::{
-    GameTick, PlayerCharacterChanged, PlayerCharacterChangedPayload, register_ltsdk_contracts,
+    GameTick, MissionEnd, MissionEndPayload, MissionStart, MissionStartPayload,
+    PlayerCharacterChanged, PlayerCharacterChangedPayload, register_ltsdk_contracts,
 };
 use crate::diagnostics;
 use crate::discovery::{DiscoveredMod, DiscoveryOutput, ModDiscovery};
@@ -249,6 +250,14 @@ impl LtsdkRuntime {
         payload: &crate::contracts::GameTickPayload,
     ) -> Result<(), VmError> {
         self.vm.emit_callback::<GameTick>(payload).map(|_| ())
+    }
+
+    pub fn emit_mission_start(&self, payload: &MissionStartPayload) -> Result<(), VmError> {
+        self.vm.emit_callback::<MissionStart>(payload).map(|_| ())
+    }
+
+    pub fn emit_mission_end(&self, payload: &MissionEndPayload) -> Result<(), VmError> {
+        self.vm.emit_callback::<MissionEnd>(payload).map(|_| ())
     }
 
     pub fn shutdown(self) -> Result<(), VmError> {
