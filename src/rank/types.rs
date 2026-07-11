@@ -3,6 +3,20 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, rustts::TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum RankCounterKind {
+    Count,
+    Time,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, rustts::TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum RankCounterSource {
+    #[default]
+    Vanilla,
+}
+
 /// Grade values returned by OPPW4 rank helpers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, rustts::TsSchema)]
 pub enum RankGrade {
@@ -33,40 +47,81 @@ impl RankGrade {
     }
 }
 
-/// Minimum custom point totals required for each non-D grade.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, rustts::TsSchema)]
+/// Grade boundaries for one vanilla rank criterion.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, rustts::TsSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RankRequirements {
-    pub c: u64,
-    pub b: u64,
-    pub a: u64,
-    pub s: u64,
-    pub s_plus: u64,
+    pub c: f64,
+    pub b: f64,
+    pub a: f64,
+    pub s: f64,
+    pub s_plus: f64,
 }
 
 impl RankRequirements {
-    pub(super) fn validate(&self) -> Result<(), RankCounterError> {
-        if self.c <= self.b && self.b <= self.a && self.a <= self.s && self.s <= self.s_plus {
-            Ok(())
-        } else {
-            Err(RankCounterError::RequirementsNotOrdered)
+    pub fn validate(&self, kind: RankCounterKind) -> Result<(), RankCounterError> {
+        if ![self.c, self.b, self.a, self.s, self.s_plus]
+            .into_iter()
+            .all(|value| value.is_finite() && value >= 0.0)
+        {
+            return Err(RankCounterError::RequirementsNotFinite);
+        }
+
+        let ordered = match kind {
+            RankCounterKind::Count => {
+                self.c <= self.b && self.b <= self.a && self.a <= self.s && self.s <= self.s_plus
+            }
+            RankCounterKind::Time => {
+                self.c >= self.b && self.b >= self.a && self.a >= self.s && self.s >= self.s_plus
+            }
+        };
+        ordered
+            .then_some(())
+            .ok_or(RankCounterError::RequirementsNotOrdered { kind })
+    }
+
+    #[must_use]
+    pub fn grade(&self, kind: RankCounterKind, value: f64) -> RankGrade {
+        match kind {
+            RankCounterKind::Count => grade_count(self, value),
+            RankCounterKind::Time => grade_time(self, value),
         }
     }
 
-    pub(super) fn grade(&self, points: u64) -> RankGrade {
-        if points >= self.s_plus {
-            RankGrade::SPlus
-        } else if points >= self.s {
-            RankGrade::S
-        } else if points >= self.a {
-            RankGrade::A
-        } else if points >= self.b {
-            RankGrade::B
-        } else if points >= self.c {
-            RankGrade::C
-        } else {
-            RankGrade::D
-        }
+    pub(super) fn values(&self) -> [f64; 5] {
+        [self.c, self.b, self.a, self.s, self.s_plus]
+    }
+}
+
+fn grade_count(requirements: &RankRequirements, value: f64) -> RankGrade {
+    if value >= requirements.s_plus {
+        RankGrade::SPlus
+    } else if value >= requirements.s {
+        RankGrade::S
+    } else if value >= requirements.a {
+        RankGrade::A
+    } else if value >= requirements.b {
+        RankGrade::B
+    } else if value >= requirements.c {
+        RankGrade::C
+    } else {
+        RankGrade::D
+    }
+}
+
+fn grade_time(requirements: &RankRequirements, value: f64) -> RankGrade {
+    if value <= requirements.s_plus {
+        RankGrade::SPlus
+    } else if value <= requirements.s {
+        RankGrade::S
+    } else if value <= requirements.a {
+        RankGrade::A
+    } else if value <= requirements.b {
+        RankGrade::B
+    } else if value <= requirements.c {
+        RankGrade::C
+    } else {
+        RankGrade::D
     }
 }
 
@@ -76,9 +131,11 @@ impl RankRequirements {
 pub struct RankCounterHandle {
     pub counter_id: u64,
     pub name: String,
+    #[serde(rename = "type")]
+    pub kind: RankCounterKind,
+    pub source: RankCounterSource,
 }
 
-/// Lifecycle phase of a rank counter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, rustts::TsSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum RankCounterPhase {
@@ -87,34 +144,44 @@ pub enum RankCounterPhase {
     Frozen,
 }
 
-/// Read-only state returned to TypeScript after counter operations.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, rustts::TsSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, rustts::TsSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RankCounterSnapshot {
     pub counter: RankCounterHandle,
     pub phase: RankCounterPhase,
     pub mission_sequence: Option<u64>,
-    pub value: u64,
-    pub grade: Option<RankGrade>,
     pub requirements: Option<RankRequirements>,
-    pub used_for_count: bool,
+    pub in_use: bool,
 }
 
-/// Failures exposed by the rank-counter domain.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RankCounterError {
-    InvalidCounterName { reason: &'static str },
+    InvalidCounterName {
+        reason: &'static str,
+    },
     CounterIdExhausted,
     StateUnavailable,
     NoActiveMission,
-    UnknownCounter { name: String },
+    UnknownCounter {
+        name: String,
+    },
     CounterFrozen,
     CounterNotActive,
-    CounterValueOverflow,
-    RequirementsNotOrdered,
-    CountAlreadyControlled { name: String },
-    HookSignatureNotFound,
-    HookInstallationFailed { details: String },
+    RequirementsNotFinite,
+    RequirementsNotOrdered {
+        kind: RankCounterKind,
+    },
+    CriterionAlreadyControlled {
+        kind: RankCounterKind,
+        name: String,
+    },
+    HookSignatureNotFound {
+        kind: RankCounterKind,
+    },
+    HookInstallationFailed {
+        kind: RankCounterKind,
+        details: String,
+    },
 }
 
 impl fmt::Display for RankCounterError {
@@ -133,19 +200,31 @@ impl fmt::Display for RankCounterError {
             Self::CounterNotActive => {
                 formatter.write_str("rank counter is not active for the current mission")
             }
-            Self::CounterValueOverflow => formatter.write_str("rank counter value overflow"),
-            Self::RequirementsNotOrdered => {
-                formatter.write_str("rank requirements must be ordered c <= b <= a <= s <= sPlus")
+            Self::RequirementsNotFinite => {
+                formatter.write_str("rank requirements must be finite non-negative numbers")
             }
-            Self::CountAlreadyControlled { name } => write!(
-                formatter,
-                "mission count rank is already controlled by counter: {name}"
-            ),
-            Self::HookSignatureNotFound => {
-                formatter.write_str("rank count helper signature not found")
+            Self::RequirementsNotOrdered {
+                kind: RankCounterKind::Count,
+            } => {
+                formatter.write_str("count requirements must be ordered c <= b <= a <= s <= sPlus")
             }
-            Self::HookInstallationFailed { details } => {
-                write!(formatter, "rank count hook installation failed: {details}")
+            Self::RequirementsNotOrdered {
+                kind: RankCounterKind::Time,
+            } => formatter.write_str("time requirements must be ordered c >= b >= a >= s >= sPlus"),
+            Self::CriterionAlreadyControlled { kind, name } => {
+                write!(
+                    formatter,
+                    "mission {kind:?} rank is already controlled by counter: {name}"
+                )
+            }
+            Self::HookSignatureNotFound { kind } => {
+                write!(formatter, "rank {kind:?} helper signature not found")
+            }
+            Self::HookInstallationFailed { kind, details } => {
+                write!(
+                    formatter,
+                    "rank {kind:?} hook installation failed: {details}"
+                )
             }
         }
     }

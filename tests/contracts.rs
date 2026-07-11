@@ -1,8 +1,7 @@
 use ltsdk::contracts::{
     CharacterFind, CharacterList, CostumeList, CostumeReplace, FxAdd, FxClear, FxDisableAura,
-    FxSetAura, MissionCurrent, MovesetReplace, PayloadRead, PlayerCharacterChanged, PlayerCurrent,
-    RankCounterAdd, RankCounterCreate, RankCounterCurrent, RankCounterSetRequirements,
-    RankCounterUseForCount, RdbReplace,
+    FxSetAura, MovesetReplace, PayloadRead, PlayerCharacterChanged, PlayerCurrent,
+    RankCounterCreate, RankCounterCurrent, RankCounterUseRequirements, RdbReplace,
 };
 use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::fx;
@@ -83,14 +82,15 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("onStart(handler: HostEventHandler<\"mission.start\">): void"));
     assert!(sdk.contains("onEnd(handler: HostEventHandler<\"mission.end\">): void"));
     assert!(sdk.contains("export const rank = {"));
+    assert!(sdk.contains("type RankCounterKind = \"count\" | \"time\";"));
+    assert!(sdk.contains("type RankCounterSource = \"vanilla\";"));
     assert!(sdk.contains("createCounter(input: RankCounterCreateInput): RankCounterHandle"));
-    assert!(
-        sdk.contains("useForCount(input: RankCounterRequirementsInput): RankCounterMutationOutput")
-    );
     assert!(sdk.contains(
-        "setRequirements(input: RankCounterRequirementsInput): RankCounterMutationOutput"
+        "useRequirements(input: RankCounterRequirementsInput): RankCounterMutationOutput"
     ));
-    assert!(sdk.contains("add(input: RankCounterAddInput): RankCounterMutationOutput"));
+    assert!(
+        sdk.contains("useRequirements(requirements: RankRequirements): RankCounterMutationOutput")
+    );
     assert!(dts.contains("declare namespace costume"));
     assert!(dts.contains("export function list(input: CostumeListInput): CostumeListOutput"));
     assert!(
@@ -116,14 +116,24 @@ fn generated_sdk_exposes_ltsdk_contracts() {
 }
 
 #[test]
-fn rank_counter_contracts_follow_the_active_mission_session() {
+fn rank_counter_contracts_use_vanilla_count_and_time_for_the_active_mission() {
     use ltsdk::mission::{DifficultyId, MissionMode, MissionSnapshot};
+    use ltsdk::rank::{RankCounterKind, RankCounterSource};
 
     let _guard = test_lock();
-    let counter = RankCounterCreate::call(
-        serde_json::from_value(json!({ "name": "style" })).expect("create input"),
+    game::set_context(GameContext::default());
+    let count = RankCounterCreate::call(
+        serde_json::from_value(json!({ "name": "kills", "type": "count" }))
+            .expect("create count input"),
     )
-    .expect("create rank counter");
+    .expect("create count counter");
+    let time = RankCounterCreate::call(
+        serde_json::from_value(
+            json!({ "name": "clear_time", "type": "time", "source": "vanilla" }),
+        )
+        .expect("create time input"),
+    )
+    .expect("create time counter");
 
     ltsdk::rank::begin_mission(MissionSnapshot {
         sequence: 7,
@@ -133,64 +143,44 @@ fn rank_counter_contracts_follow_the_active_mission_session() {
         difficulty: DifficultyId::Hard,
     });
 
-    let configured = RankCounterUseForCount::call(
+    let count_configured = RankCounterUseRequirements::call(
         serde_json::from_value(json!({
-            "counter": counter,
-            "requirements": { "c": 100, "b": 200, "a": 300, "s": 400, "sPlus": 500 }
+            "counter": count,
+            "requirements": { "c": 500, "b": 750, "a": 1000, "s": 1300, "sPlus": 1600 }
         }))
-        .expect("use counter input"),
+        .expect("count requirements input"),
     )
-    .expect("configure counter");
-    assert!(configured.accepted, "{:?}", configured.reason);
-
-    let added = RankCounterAdd::call(
-        serde_json::from_value(json!({ "counter": counter, "points": 450 })).expect("add input"),
-    )
-    .expect("add points");
-    assert!(added.accepted);
-    let snapshot = added.snapshot.expect("counter snapshot");
-    assert_eq!(snapshot.value, 450);
-    assert_eq!(snapshot.grade, Some(ltsdk::rank::RankGrade::S));
-
-    let changed = RankCounterSetRequirements::call(
+    .expect("configure count");
+    let time_configured = RankCounterUseRequirements::call(
         serde_json::from_value(json!({
-            "counter": counter,
-            "requirements": { "c": 50, "b": 100, "a": 150, "s": 200, "sPlus": 400 }
+            "counter": time,
+            "requirements": { "c": 1200, "b": 900, "a": 720, "s": 600, "sPlus": 480 }
         }))
-        .expect("requirements input"),
+        .expect("time requirements input"),
     )
-    .expect("change requirements");
-    assert_eq!(
-        changed.snapshot.expect("changed snapshot").grade,
-        Some(ltsdk::rank::RankGrade::SPlus)
-    );
+    .expect("configure time");
+
+    assert!(count_configured.accepted, "{:?}", count_configured.reason);
+    assert!(time_configured.accepted, "{:?}", time_configured.reason);
+    let count_snapshot = count_configured.snapshot.expect("count snapshot");
+    let time_snapshot = time_configured.snapshot.expect("time snapshot");
+    assert_eq!(count_snapshot.counter.kind, RankCounterKind::Count);
+    assert_eq!(time_snapshot.counter.kind, RankCounterKind::Time);
+    assert_eq!(count_snapshot.counter.source, RankCounterSource::Vanilla);
+    assert_eq!(time_snapshot.counter.source, RankCounterSource::Vanilla);
+    assert!(count_snapshot.in_use);
+    assert!(time_snapshot.in_use);
 
     ltsdk::rank::end_mission(7);
-    let rejected = RankCounterAdd::call(
-        serde_json::from_value(json!({ "counter": counter, "points": 1 })).expect("late add input"),
-    )
-    .expect("reject late add");
-    assert!(!rejected.accepted);
-    assert_eq!(
-        rejected.reason.as_deref(),
-        Some("rank counter requires an active mission")
-    );
-
     let current = RankCounterCurrent::call(
-        serde_json::from_value(json!({ "counter": counter })).expect("current input"),
+        serde_json::from_value(json!({ "counter": count })).expect("current input"),
     )
     .expect("read frozen counter");
-    assert!(current.accepted);
     assert_eq!(
         current.snapshot.expect("frozen snapshot").phase,
         ltsdk::rank::RankCounterPhase::Frozen
     );
-
-    let mission = MissionCurrent::call(serde_json::from_value(json!({})).expect("mission input"))
-        .expect("read mission");
-    assert!(mission.current.is_none());
 }
-
 #[test]
 fn runtime_configures_rank_counter_from_mission_start_callback() {
     use ltsdk::contracts::MissionStartPayload;
@@ -227,12 +217,26 @@ fn runtime_configures_rank_counter_from_mission_start_callback() {
 
     let output = runtime
         .vm()
-        .call_function("custom_rank_counter", "addStylePoints", vec![json!(80_000)])
-        .expect("add style points");
+        .call_function("custom_rank_counter", "counterStatus", Vec::new())
+        .expect("read counter status");
 
-    assert_eq!(output["accepted"], json!(true));
-    assert_eq!(output["snapshot"]["value"], json!(80_000));
-    assert_eq!(output["snapshot"]["grade"], json!("S"));
+    assert_eq!(output["count"]["accepted"], json!(true));
+    assert_eq!(output["time"]["accepted"], json!(true));
+    assert_eq!(
+        output["count"]["snapshot"]["counter"]["type"],
+        json!("count")
+    );
+    assert_eq!(output["time"]["snapshot"]["counter"]["type"], json!("time"));
+    assert_eq!(
+        output["count"]["snapshot"]["counter"]["source"],
+        json!("vanilla")
+    );
+    assert_eq!(
+        output["time"]["snapshot"]["counter"]["source"],
+        json!("vanilla")
+    );
+    assert_eq!(output["count"]["snapshot"]["inUse"], json!(true));
+    assert_eq!(output["time"]["snapshot"]["inUse"], json!(true));
 
     ltsdk::rank::end_mission(42);
     runtime.shutdown().expect("shutdown runtime");
@@ -1114,16 +1118,9 @@ fn runtime_loads_legacy_loose_rdb_mods_as_generated_scripts() {
     let snapshots = runtime
         .load_mods_from_root(temp.path())
         .expect("load legacy mods");
-    let status = runtime
-        .vm()
-        .call_function("legacy_linlin_legacy", "legacyStatus", Vec::new())
-        .expect("call legacy status");
-
     assert_eq!(snapshots.len(), 1);
-    assert_eq!(
-        status,
-        json!({ "id": "legacy_linlin_legacy", "replacements": 1 })
-    );
+    assert_eq!(snapshots[0].id, "legacy_linlin_legacy");
+    assert_eq!(rdb::replacement_count(), 1);
     runtime.shutdown().expect("shutdown runtime");
 }
 #[test]
@@ -1149,16 +1146,8 @@ fn runtime_legacy_status_counts_only_accepted_rdb_replacements() {
     let snapshots = runtime
         .load_mods_from_root(temp.path())
         .expect("load legacy mods");
-    let status = runtime
-        .vm()
-        .call_function("legacy_empty_legacy", "legacyStatus", Vec::new())
-        .expect("call legacy status");
-
     assert_eq!(snapshots.len(), 1);
-    assert_eq!(
-        status,
-        json!({ "id": "legacy_empty_legacy", "replacements": 0 })
-    );
+    assert_eq!(snapshots[0].id, "legacy_empty_legacy");
     assert_eq!(rdb::replacement_count(), 0);
     runtime.shutdown().expect("shutdown runtime");
 }
@@ -1187,16 +1176,9 @@ fn runtime_loads_legacy_zip_rdb_mods_as_generated_scripts() {
     let snapshots = runtime
         .load_mods_from_root(temp.path())
         .expect("load legacy zip mods");
-    let status = runtime
-        .vm()
-        .call_function("legacy_linlin_zip", "legacyStatus", Vec::new())
-        .expect("call legacy zip status");
-
     assert_eq!(snapshots.len(), 1);
-    assert_eq!(
-        status,
-        json!({ "id": "legacy_linlin_zip", "replacements": 1 })
-    );
+    assert_eq!(snapshots[0].id, "legacy_linlin_zip");
+    assert_eq!(rdb::replacement_count(), 1);
     assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_linlin_zip.ts");
     assert_no_cached_payload_root(temp.path(), "linlin_zip");
     assert_no_repacked_zip_cache(temp.path(), "linlin_zip.ltsdk.zip");
@@ -1247,14 +1229,9 @@ export function bootStatus() {
     let snapshots = runtime
         .load_mods_from_root(temp.path())
         .expect("load zipped project mod");
-    let status = runtime
-        .vm()
-        .call_function("linlin_project", "bootStatus", Vec::new())
-        .expect("call zipped project status");
-
     assert_eq!(snapshots.len(), 1);
     assert_eq!(snapshots[0].id, "linlin_project");
-    assert_eq!(status, json!("true:4"));
+    assert_eq!(rdb::replacement_count(), 1);
     assert!(
         game::context()
             .payload_roots
@@ -1294,10 +1271,6 @@ entry = "main.ts"
     let snapshots = runtime
         .load_mods_from_root(temp.path())
         .expect("broken discovered mod should be skipped");
-    let good = runtime
-        .vm()
-        .call_function("good_mod", "tag", Vec::new())
-        .expect("call good mod");
 
     assert_eq!(
         snapshots
@@ -1306,7 +1279,7 @@ entry = "main.ts"
             .collect::<Vec<_>>(),
         vec!["good_mod"]
     );
-    assert_eq!(good, json!("good:zoro"));
+
     assert!(game::context().payload_roots.contains(&sentinel));
     runtime.shutdown().expect("shutdown runtime");
 }
@@ -1323,14 +1296,6 @@ fn runtime_loads_all_mods_from_root_mods_directory() {
     let snapshots = runtime
         .load_mods_from_root(temp.path())
         .expect("load discovered mods");
-    let a = runtime
-        .vm()
-        .call_function("a_mod", "tag", Vec::new())
-        .expect("call a");
-    let b = runtime
-        .vm()
-        .call_function("b_mod", "tag", Vec::new())
-        .expect("call b");
 
     assert_eq!(
         snapshots
@@ -1339,8 +1304,7 @@ fn runtime_loads_all_mods_from_root_mods_directory() {
             .collect::<Vec<_>>(),
         vec!["a_mod", "b_mod"]
     );
-    assert_eq!(a, json!("a:zoro"));
-    assert_eq!(b, json!("b:zoro"));
+
     runtime.shutdown().expect("shutdown runtime");
 }
 

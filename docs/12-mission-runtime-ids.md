@@ -79,10 +79,7 @@ mission.onStart(ctx => {
     return;
   }
 
-  rank.counter.useForCount({
-    counter: style,
-    requirements: requirementsForMission35,
-  });
+  style.useRequirements(requirementsForMission35);
 });
 ```
 

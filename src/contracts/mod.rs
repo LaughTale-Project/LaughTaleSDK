@@ -23,10 +23,7 @@ pub use mission::{
 pub use moveset::MovesetReplace;
 pub use payload::PayloadRead;
 pub use player::{PlayerCharacterChanged, PlayerCharacterChangedPayload, PlayerCurrent};
-pub use rank::{
-    RankCounterAdd, RankCounterCreate, RankCounterCurrent, RankCounterSetRequirements,
-    RankCounterUseForCount,
-};
+pub use rank::{RankCounterCreate, RankCounterCurrent, RankCounterUseRequirements};
 pub use rdb::RdbReplace;
 use rustts::{InMemoryHostContractRegistry, VmError};
 
@@ -51,10 +48,8 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_callback::<MissionStart>()?
         .typed_callback::<MissionEnd>()?
         .typed_function::<RankCounterCreate>()?
-        .typed_function::<RankCounterAdd>()?
         .typed_function::<RankCounterCurrent>()?
-        .typed_function::<RankCounterSetRequirements>()?
-        .typed_function::<RankCounterUseForCount>()?
+        .typed_function::<RankCounterUseRequirements>()?
         .typed_callback::<GameTick>()?;
     Ok(())
 }

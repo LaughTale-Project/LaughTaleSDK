@@ -1,5 +1,7 @@
 //! Tiny runtime wrapper that wires LTSDK contracts into `RustTS`.
 
+mod sdk;
+
 use crate::contracts::{
     GameTick, MissionEnd, MissionEndPayload, MissionStart, MissionStartPayload,
     PlayerCharacterChanged, PlayerCharacterChangedPayload, register_ltsdk_contracts,
@@ -232,8 +234,9 @@ impl LtsdkRuntime {
         Ok(true)
     }
     pub fn write_sdk_files(&self, output_dir: impl AsRef<Path>) -> Result<(), VmError> {
+        let output_dir = output_dir.as_ref();
         self.vm.registry().write_sdk_files(output_dir)?;
-        Ok(())
+        sdk::enhance_generated_sdk(output_dir)
     }
 
     pub fn emit_player_character_changed(
@@ -279,7 +282,7 @@ impl LtsdkRuntime {
 }
 
 fn with_mod_prelude(source: &str) -> String {
-    source.to_owned()
+    format!("{}\n{source}", sdk::RANK_PRELUDE)
 }
 
 fn wrapper_entry_path(entry_path: &Path, id: &str) -> Result<PathBuf, VmError> {

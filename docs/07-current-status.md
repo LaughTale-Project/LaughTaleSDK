@@ -84,10 +84,8 @@ Contrats presents aujourd'hui:
 - `mission.onStart`
 - `mission.onEnd`
 - `rank.createCounter`
-- `rank.counter.useForCount`
-- `rank.counter.add`
-- `rank.counter.setRequirements`
-- `rank.counter.current`
+- `counter.useRequirements`
+- `counter.current`
 - `game.onTick`
 
 Le contrat le plus prouve en jeu aujourd'hui reste `moveset.replace`, parce qu'il a ete observe visuellement dans OPPW4.

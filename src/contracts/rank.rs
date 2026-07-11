@@ -1,12 +1,19 @@
 use rustts::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 use serde::{Deserialize, Serialize};
 
-use crate::rank::{self, RankCounterHandle, RankCounterSnapshot, RankRequirements};
+use crate::rank::{
+    self, RankCounterHandle, RankCounterKind, RankCounterSnapshot, RankCounterSource,
+    RankRequirements,
+};
 
 #[derive(Debug, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RankCounterCreateInput {
     pub name: String,
+    #[serde(rename = "type")]
+    pub kind: RankCounterKind,
+    #[serde(default)]
+    pub source: RankCounterSource,
 }
 
 pub struct RankCounterCreate;
@@ -30,17 +37,19 @@ impl HostFunction for RankCounterCreate {
     type Output = RankCounterHandle;
 
     fn call(input: Self::Input) -> Result<Self::Output, VmError> {
-        rank::create_counter(input.name).map_err(|error| VmError::Execution {
-            details: error.to_string(),
+        rank::create_counter(input.name, input.kind, input.source).map_err(|error| {
+            VmError::Execution {
+                details: error.to_string(),
+            }
         })
     }
 }
 
 #[derive(Debug, Deserialize, TsSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct RankCounterAddInput {
+pub struct RankCounterRequirementsInput {
     pub counter: RankCounterHandle,
-    pub points: u64,
+    pub requirements: RankRequirements,
 }
 
 #[derive(Debug, Serialize, TsSchema)]
@@ -52,47 +61,12 @@ pub struct RankCounterMutationOutput {
     pub reason: Option<String>,
 }
 
-pub struct RankCounterAdd;
+pub struct RankCounterUseRequirements;
 
-impl HostContract for RankCounterAdd {
-    const NAME: &'static str = "rank.counter.add";
+impl HostContract for RankCounterUseRequirements {
+    const NAME: &'static str = "rank.counter.useRequirements";
     const IMPORT_MODULE: &'static str = "oppw4";
-    const EXPORT_PATH: &'static [&'static str] = &["rank", "counter", "add"];
-
-    fn schema() -> Schema {
-        RankCounterAddInput::schema()
-    }
-
-    fn kind() -> HostContractKind {
-        HostContractKind::Function
-    }
-}
-
-impl HostFunction for RankCounterAdd {
-    type Input = RankCounterAddInput;
-    type Output = RankCounterMutationOutput;
-
-    fn call(input: Self::Input) -> Result<Self::Output, VmError> {
-        Ok(mutation_output(
-            input.counter.clone(),
-            rank::add_points(&input.counter, input.points),
-        ))
-    }
-}
-
-#[derive(Debug, Deserialize, TsSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct RankCounterRequirementsInput {
-    pub counter: RankCounterHandle,
-    pub requirements: RankRequirements,
-}
-
-pub struct RankCounterSetRequirements;
-
-impl HostContract for RankCounterSetRequirements {
-    const NAME: &'static str = "rank.counter.setRequirements";
-    const IMPORT_MODULE: &'static str = "oppw4";
-    const EXPORT_PATH: &'static [&'static str] = &["rank", "counter", "setRequirements"];
+    const EXPORT_PATH: &'static [&'static str] = &["rank", "counter", "useRequirements"];
 
     fn schema() -> Schema {
         RankCounterRequirementsInput::schema()
@@ -103,42 +77,14 @@ impl HostContract for RankCounterSetRequirements {
     }
 }
 
-impl HostFunction for RankCounterSetRequirements {
+impl HostFunction for RankCounterUseRequirements {
     type Input = RankCounterRequirementsInput;
     type Output = RankCounterMutationOutput;
 
     fn call(input: Self::Input) -> Result<Self::Output, VmError> {
         Ok(mutation_output(
             input.counter.clone(),
-            rank::set_requirements(&input.counter, input.requirements),
-        ))
-    }
-}
-
-pub struct RankCounterUseForCount;
-
-impl HostContract for RankCounterUseForCount {
-    const NAME: &'static str = "rank.counter.useForCount";
-    const IMPORT_MODULE: &'static str = "oppw4";
-    const EXPORT_PATH: &'static [&'static str] = &["rank", "counter", "useForCount"];
-
-    fn schema() -> Schema {
-        RankCounterRequirementsInput::schema()
-    }
-
-    fn kind() -> HostContractKind {
-        HostContractKind::Function
-    }
-}
-
-impl HostFunction for RankCounterUseForCount {
-    type Input = RankCounterRequirementsInput;
-    type Output = RankCounterMutationOutput;
-
-    fn call(input: Self::Input) -> Result<Self::Output, VmError> {
-        Ok(mutation_output(
-            input.counter.clone(),
-            rank::use_for_count(&input.counter, input.requirements),
+            rank::use_requirements(&input.counter, input.requirements),
         ))
     }
 }

@@ -2,7 +2,8 @@ use std::io::Read;
 
 use crate::game;
 use rustts::{
-    HostContract, HostContractKind, HostFunction, NativeBytes, Schema, TsSchema, VmError,
+    HostContract, HostContractKind, HostFunction, NativeBytes, Schema, TsField, TsSchema, TsType,
+    VmError,
 };
 use serde::{Deserialize, Serialize};
 
@@ -12,11 +13,47 @@ pub struct PayloadReadInput {
     pub payload: String,
 }
 
-#[derive(Clone, Debug, Serialize, TsSchema)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PayloadInfo {
     pub payload: String,
     pub bytes: NativeBytes,
+}
+
+impl TsSchema for PayloadInfo {
+    fn schema_name() -> &'static str {
+        "PayloadInfo"
+    }
+
+    fn ts_type() -> TsType {
+        TsType::Object(vec![
+            TsField::required("payload", TsType::String),
+            TsField::required("bytes", TsType::TypeRef("NativeBytes".to_owned())),
+        ])
+    }
+
+    fn schema_dependencies() -> Vec<Schema> {
+        vec![NativeBytes::schema()]
+    }
+
+    fn __rustts_into_js_value<'js>(
+        self,
+        ctx: &rustts::__rquickjs::Ctx<'js>,
+    ) -> rustts::__rquickjs::Result<rustts::__rquickjs::Value<'js>>
+    where
+        Self: Sized + Serialize,
+    {
+        let object = rustts::__rquickjs::Object::new(ctx.clone())?;
+        object.set(
+            "payload",
+            String::__rustts_into_js_value(self.payload, ctx)?,
+        )?;
+        object.set(
+            "bytes",
+            NativeBytes::__rustts_into_js_value(self.bytes, ctx)?,
+        )?;
+        Ok(object.into_value())
+    }
 }
 
 pub struct PayloadRead;

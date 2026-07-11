@@ -46,10 +46,8 @@ La base est propre et utilisable pour continuer contrat par contrat. Elle n'est 
 - `mission.onStart`
 - `mission.onEnd`
 - `rank.createCounter`
-- `rank.counter.useForCount`
-- `rank.counter.add`
-- `rank.counter.setRequirements`
-- `rank.counter.current`
+- `counter.useRequirements`
+- `counter.current`
 - `game.onTick`
 
 ### Donnees OPPW4

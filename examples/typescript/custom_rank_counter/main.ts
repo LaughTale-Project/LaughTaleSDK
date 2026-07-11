@@ -1,33 +1,28 @@
 import { log, mission, rank } from "oppw4";
 
-const style = rank.createCounter({ name: "style" });
+const kills = rank.createCounter({ name: "kills", type: "count" });
+const clearTime = rank.createCounter({ name: "clear_time", type: "time" });
 
 mission.onStart(ctx => {
   const hard = ctx.mission.difficulty === "hard";
-  const configured = rank.counter.useForCount({
-    counter: style,
-    requirements: hard
-      ? { c: 10_000, b: 25_000, a: 50_000, s: 80_000, sPlus: 120_000 }
-      : { c: 5_000, b: 12_500, a: 25_000, s: 40_000, sPlus: 60_000 },
-  });
-  if (!configured.accepted) {
-    log.info({ message: `rank counter rejected: ${configured.reason ?? "unknown"}` });
+  const count = kills.useRequirements(
+    hard
+      ? { c: 500, b: 750, a: 1_000, s: 1_300, sPlus: 1_600 }
+      : { c: 300, b: 500, a: 700, s: 900, sPlus: 1_200 },
+  );
+  const time = clearTime.useRequirements(
+    hard
+      ? { c: 1_200, b: 900, a: 720, s: 600, sPlus: 480 }
+      : { c: 1_500, b: 1_200, a: 900, s: 720, sPlus: 600 },
+  );
+  if (!count.accepted || !time.accepted) {
+    log.info({ message: `rank counter rejected: ${count.reason ?? time.reason}` });
   }
 });
 
-export function addStylePoints(points: number) {
-  return rank.counter.add({ counter: style, points });
-}
-
-export function makeFinalPhaseHarder() {
-  return rank.counter.setRequirements({
-    counter: style,
-    requirements: {
-      c: 20_000,
-      b: 40_000,
-      a: 60_000,
-      s: 90_000,
-      sPlus: 130_000,
-    },
-  });
+export function counterStatus() {
+  return {
+    count: kills.current(),
+    time: clearTime.current(),
+  };
 }
