@@ -31,6 +31,36 @@ pub fn build_legacy_archive_script(
     build_legacy_script_with_payload_prefix(archive_root, archive_root, Some(archive_payload))
 }
 
+pub fn build_legacy_archive_script_from_entries(
+    archive_id: &str,
+    entries: &[String],
+    archive_payload: &str,
+) -> Option<LegacyScript> {
+    let mut replacements = entries
+        .iter()
+        .filter_map(|entry| {
+            let path = Path::new(entry);
+            let file_name = path.file_name()?.to_str()?;
+            let target = resolve_legacy_target(file_name)?;
+            Some(LegacyReplacement {
+                target,
+                payload: format!("{archive_payload}!{}", normalize_relative_path(path)),
+            })
+        })
+        .collect::<Vec<_>>();
+    normalize_replacements(&mut replacements);
+    if replacements.is_empty() {
+        return None;
+    }
+    let id = format!("legacy_{}", sanitize_identifier(archive_id));
+    let source = render_legacy_script(&id, &replacements);
+    Some(LegacyScript {
+        id,
+        source,
+        replacements,
+    })
+}
+
 fn build_legacy_script_with_payload_prefix(
     payload_root: &Path,
     mod_dir: &Path,
@@ -60,6 +90,11 @@ fn scan_legacy_replacements(
         .into_iter()
         .filter_map(|path| replacement_for_file(payload_root, &path, payload_prefix))
         .collect::<Vec<_>>();
+    normalize_replacements(&mut replacements);
+    Ok(replacements)
+}
+
+fn normalize_replacements(replacements: &mut Vec<LegacyReplacement>) {
     replacements.sort_by(|left, right| {
         left.target
             .to_ascii_lowercase()
@@ -67,7 +102,6 @@ fn scan_legacy_replacements(
             .then_with(|| left.payload.cmp(&right.payload))
     });
     replacements.dedup_by(|left, right| left.target.eq_ignore_ascii_case(&right.target));
-    Ok(replacements)
 }
 
 fn collect_files(dir: &Path, output: &mut Vec<PathBuf>) -> Result<(), std::io::Error> {

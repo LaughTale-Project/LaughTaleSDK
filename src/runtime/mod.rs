@@ -126,6 +126,7 @@ impl LtsdkRuntime {
         &self,
         discovered: DiscoveryOutput,
     ) -> Result<Vec<ScriptSnapshot>, ModLoadError> {
+        let _rdb_batch = crate::rdb::begin_update_batch();
         let previous_context = game::context();
         let mut loading_context = previous_context.clone();
         loading_context

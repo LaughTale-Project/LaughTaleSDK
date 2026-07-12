@@ -111,28 +111,30 @@ impl ModDiscovery {
         pending_repacks: &mut Vec<PendingZipRepack>,
     ) -> Result<(), DiscoveryError> {
         for zip_path in collect_zip_paths(mods_root) {
-            let unpacked_root = self.unpack_zip_mod_from_root(mods_root, &zip_path)?;
-            if unpacked_root.join("mod.toml").is_file() {
+            let entries = read_zip_entry_names(&zip_path)?;
+            if entries.iter().any(|entry| entry == "mod.toml") {
+                let unpacked_root = self.unpack_zip_mod_from_root(mods_root, &zip_path)?;
                 push_project_from_manifest(&unpacked_root, output);
-            } else if let Some(script) = legacy::build_legacy_archive_script(
-                &unpacked_root,
+            } else if let Some(script) = legacy::build_legacy_archive_script_from_entries(
+                &zip_package_key(mods_root, &zip_path),
+                &entries,
                 &zip_payload_prefix(mods_root, &zip_path),
-            )
-            .map_err(DiscoveryError::LegacyScript)?
-            {
+            ) {
                 output.payload_archives.push(zip_path.clone());
-                pending_repacks.push(PendingZipRepack {
-                    zip_path,
-                    script_id: script.id.clone(),
-                    source: script.source.clone(),
-                    package_root: unpacked_root,
-                });
+                let generated_name = generated_ts_zip_name(&script.id);
+                if !zip_entry_text_matches(&zip_path, &generated_name, &script.source)? {
+                    let unpacked_root = self.unpack_zip_mod_from_root(mods_root, &zip_path)?;
+                    pending_repacks.push(PendingZipRepack {
+                        zip_path,
+                        script_id: script.id.clone(),
+                        source: script.source.clone(),
+                        package_root: unpacked_root,
+                    });
+                }
                 output.mods.push(DiscoveredMod::GeneratedScript {
                     id: script.id,
                     source: script.source,
                 });
-            } else if unpacked_root.exists() {
-                fs::remove_dir_all(&unpacked_root).map_err(DiscoveryError::Io)?;
             }
         }
         Ok(())
@@ -390,6 +392,25 @@ fn zip_entry_text_matches(
         .read_to_end(&mut current)
         .map_err(DiscoveryError::Io)?;
     Ok(std::str::from_utf8(&current).is_ok_and(|current| current == expected))
+}
+
+fn read_zip_entry_names(zip_path: &Path) -> Result<Vec<String>, DiscoveryError> {
+    let file = File::open(zip_path).map_err(DiscoveryError::Io)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(DiscoveryError::Zip)?;
+    let mut entries = Vec::with_capacity(archive.len());
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).map_err(DiscoveryError::Zip)?;
+        let Some(path) = safe_zip_entry_path(entry.name()) else {
+            return Err(DiscoveryError::UnsafeZipEntry(entry.name().to_string()));
+        };
+        if !entry.is_dir() {
+            entries.push(
+                relative_path_to_zip_name(&path)
+                    .ok_or_else(|| DiscoveryError::UnsafeZipEntry(entry.name().to_string()))?,
+            );
+        }
+    }
+    Ok(entries)
 }
 fn zip_package_stem(zip_path: &Path) -> String {
     sanitize_file_name(

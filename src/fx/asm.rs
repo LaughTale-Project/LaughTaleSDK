@@ -19,6 +19,7 @@ impl From<usize> for Disp32Patch {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum AbsoluteJumpMode {
     ClobberRax,
+    PreserveRax,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -28,10 +29,39 @@ pub(crate) enum Condition {
     BelowOrEqual,
 }
 
-pub(crate) fn emit_absolute_jump(code: &mut Vec<u8>, target: usize, _mode: AbsoluteJumpMode) {
-    code.extend_from_slice(&[0x48, 0xb8]);
-    code.extend_from_slice(&(target as u64).to_le_bytes());
-    code.extend_from_slice(&[0xff, 0xe0]);
+pub(crate) fn emit_absolute_jump(code: &mut Vec<u8>, target: usize, mode: AbsoluteJumpMode) {
+    match mode {
+        AbsoluteJumpMode::ClobberRax => {
+            code.extend_from_slice(&[0x48, 0xb8]);
+            code.extend_from_slice(&(target as u64).to_le_bytes());
+            code.extend_from_slice(&[0xff, 0xe0]);
+        }
+        AbsoluteJumpMode::PreserveRax => {
+            code.push(0x50);
+            code.extend_from_slice(&[0x48, 0xb8]);
+            code.extend_from_slice(&(target as u64).to_le_bytes());
+            code.extend_from_slice(&[0x48, 0x87, 0x04, 0x24, 0xc3]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absolute_jump_can_preserve_rax() {
+        let mut code = Vec::new();
+        emit_absolute_jump(
+            &mut code,
+            0x1122_3344_5566_7788,
+            AbsoluteJumpMode::PreserveRax,
+        );
+
+        assert_eq!(code[0], 0x50);
+        assert_eq!(&code[1..3], &[0x48, 0xb8]);
+        assert_eq!(&code[11..], &[0x48, 0x87, 0x04, 0x24, 0xc3]);
+    }
 }
 
 pub(crate) fn emit_jump(code: &mut Vec<u8>) -> Rel32Patch {

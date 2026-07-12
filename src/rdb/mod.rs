@@ -133,8 +133,22 @@ struct RdbBackend {
     game_root: Option<PathBuf>,
     replacements: BTreeMap<String, RdbReplacement>,
     manager: VirtualManager,
+    manager_dirty: bool,
+    update_batch_depth: usize,
     handle_sources: BTreeMap<u64, ReplacementSource>,
     virtual_replacement_cache: BTreeMap<String, Option<VirtualReplacementTemplate>>,
+    archive_indexes: BTreeMap<String, RdbIndex>,
+}
+
+pub struct RdbUpdateBatch;
+
+impl Drop for RdbUpdateBatch {
+    fn drop(&mut self) {
+        let backend = backend();
+        if let Ok(mut guard) = backend.lock() {
+            guard.finish_update_batch();
+        }
+    }
 }
 
 pub fn initialize(game_root: PathBuf) {
@@ -143,6 +157,15 @@ pub fn initialize(game_root: PathBuf) {
         guard.reset(game_root);
     }
     diagnostics::write_log("rdb backend initialized");
+}
+
+#[must_use]
+pub fn begin_update_batch() -> RdbUpdateBatch {
+    let backend = backend();
+    if let Ok(mut guard) = backend.lock() {
+        guard.update_batch_depth += 1;
+    }
+    RdbUpdateBatch
 }
 
 pub fn register_provider(
@@ -246,8 +269,11 @@ impl RdbBackend {
         self.game_root = Some(game_root);
         self.replacements.clear();
         self.manager = VirtualManager::default();
+        self.manager_dirty = false;
+        self.update_batch_depth = 0;
         self.handle_sources.clear();
         self.virtual_replacement_cache.clear();
+        self.archive_indexes.clear();
     }
 
     #[allow(dead_code)]
@@ -339,6 +365,7 @@ impl RdbBackend {
                 validation.target_name, validation.payload_source
             ));
         }
+        let is_virtual = virtual_replacement.is_some();
 
         self.replacements.insert(
             validation.target_name.to_ascii_lowercase(),
@@ -351,7 +378,10 @@ impl RdbBackend {
                 virtual_replacement,
             },
         );
-        self.rebuild_manager();
+        self.manager_dirty = true;
+        if self.update_batch_depth == 0 {
+            self.rebuild_manager();
+        }
 
         diagnostics::write_log(format!(
             "rdb replace registered target={} hash=0x{:08x} payload={} bytes={} patches={} virtual={}",
@@ -360,7 +390,7 @@ impl RdbBackend {
             validation.payload_source,
             validation.payload_size,
             self.replacements.len(),
-            !self.manager.is_empty()
+            is_virtual
         ));
         Ok(RdbReplaceReport {
             target_name: validation.target_name,
@@ -393,19 +423,25 @@ impl RdbBackend {
         };
         let rdb_root = rdb_root(game_root);
         for archive in ARCHIVES {
-            let rdb_path = rdb_root.join(format!("{archive}.rdb"));
-            let Ok(bytes) = std::fs::read(&rdb_path) else {
-                continue;
-            };
-            let Ok(index) = parse_rdb(&bytes) else {
-                diagnostics::write_log(format!(
-                    "{archive}: rdb parse failed path={}",
-                    rdb_path.display()
-                ));
+            if !self.archive_indexes.contains_key(archive) {
+                let rdb_path = rdb_root.join(format!("{archive}.rdb"));
+                let Ok(bytes) = std::fs::read(&rdb_path) else {
+                    continue;
+                };
+                let Ok(index) = parse_rdb(&bytes) else {
+                    diagnostics::write_log(format!(
+                        "{archive}: rdb parse failed path={}",
+                        rdb_path.display()
+                    ));
+                    continue;
+                };
+                self.archive_indexes.insert(archive.to_string(), index);
+            }
+            let Some(index) = self.archive_indexes.get(archive) else {
                 continue;
             };
             let scan =
-                scan_archive_names_with_catalog(archive, &index, [target_name], catalog_entries());
+                scan_archive_names_with_catalog(archive, index, [target_name], catalog_entries());
             if let Some(replacement) = build_virtualization_table_from_source(
                 &scan,
                 target_name,
@@ -434,6 +470,14 @@ impl RdbBackend {
         let replacements = self.assign_virtual_offsets_like_legacy_patcher(replacements);
         self.manager = VirtualManager::new(replacements);
         self.handle_sources.clear();
+        self.manager_dirty = false;
+    }
+
+    fn finish_update_batch(&mut self) {
+        self.update_batch_depth = self.update_batch_depth.saturating_sub(1);
+        if self.update_batch_depth == 0 && self.manager_dirty {
+            self.rebuild_manager();
+        }
     }
 
     fn assign_virtual_offsets_like_legacy_patcher(

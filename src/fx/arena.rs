@@ -73,7 +73,7 @@ impl InlineHook {
         asm::emit_absolute_jump(
             &mut trampoline_code,
             site + overwrite_len,
-            asm::AbsoluteJumpMode::ClobberRax,
+            asm::AbsoluteJumpMode::PreserveRax,
         );
         let trampoline = arena.alloc(&trampoline_code, 16)?;
 
