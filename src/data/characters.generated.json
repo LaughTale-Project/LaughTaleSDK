@@ -838,6 +838,7 @@
         "playable_id":  171,
         "runtime_id":  71,
         "boss_runtime_id":  287,
+        "moveset_linkdata_entry":  239,
         "model_id":  297,
         "canonical":  "yamato",
         "display_name":  "Yamato",

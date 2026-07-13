@@ -76,6 +76,8 @@ See [Modding guide](docs/MODDING.md) for movesets, costumes, payloads, and callb
 
 - [Vanilla movesets](oppw4-data/movesets/README.md): extracted binary movesets and a
   JSON inspection tool.
+- [Yamato LINKDATA research](docs/LINKDATA_YAMATO_RESEARCH.md): current mapping and
+  resource-ID investigation notes.
 - [Examples](examples/typescript): small TypeScript mods for each supported area.
 - [Development guide](docs/DEVELOPMENT.md): test, package, and release workflow.
 - [Architecture](docs/ARCHITECTURE.md): the boundary between LTSDK and RustTS.
