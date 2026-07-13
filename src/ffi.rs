@@ -124,6 +124,11 @@ struct LoaderLogSink {
 }
 
 #[unsafe(no_mangle)]
+/// Initializes LTSDK from a generic loader context.
+///
+/// # Safety
+///
+/// `init` must point to a valid [`LoaderSdkInit`] for the duration of this call.
 pub unsafe extern "system" fn ltsdk_core_initialize(init: *const LoaderSdkInit) -> i32 {
     let Some(init) = (unsafe { init.as_ref() }) else {
         return LTSDK_ERR_NULL;
@@ -147,6 +152,11 @@ pub unsafe extern "system" fn ltsdk_core_initialize(init: *const LoaderSdkInit) 
 }
 
 #[unsafe(no_mangle)]
+/// Initializes LTSDK for OPPW4 from a loader context.
+///
+/// # Safety
+///
+/// `init` must point to a valid [`LoaderSdkInit`] for the duration of this call.
 pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit) -> i32 {
     let Some(init) = (unsafe { init.as_ref() }) else {
         return LTSDK_ERR_NULL;
@@ -185,6 +195,11 @@ pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit)
 }
 
 #[unsafe(no_mangle)]
+/// Compatibility export for [`ltsdk_oppw4_initialize`].
+///
+/// # Safety
+///
+/// `init` must point to a valid [`LoaderSdkInit`] for the duration of this call.
 pub unsafe extern "system" fn oppw4_sdk_core_initialize(init: *const LoaderSdkInit) -> i32 {
     unsafe { ltsdk_oppw4_initialize(init) }
 }
@@ -220,7 +235,7 @@ fn initialize_linkdata(init: &LoaderSdkInit) {
         );
         return;
     };
-    if let Err(error) = crate::linkdata::register_provider(init.host_context, register) {
+    if let Err(error) = unsafe { crate::linkdata::register_provider(init.host_context, register) } {
         diagnostics::error(
             "ffi",
             format!("linkdata provider registration failed: {error}"),
@@ -241,7 +256,7 @@ fn initialize_rdb(init: &LoaderSdkInit) {
         );
         return;
     };
-    if let Err(error) = crate::rdb::register_provider(init.host_context, register) {
+    if let Err(error) = unsafe { crate::rdb::register_provider(init.host_context, register) } {
         diagnostics::error("ffi", format!("rdb provider registration failed: {error}"));
     }
 }
@@ -273,6 +288,12 @@ pub extern "system" fn ltsdk_core_shutdown() -> i32 {
 }
 
 #[unsafe(no_mangle)]
+/// Loads one LTSDK mod directory.
+///
+/// # Safety
+///
+/// `mod_dir_utf8` must point to a valid, NUL-terminated UTF-8 string for the duration
+/// of this call.
 pub unsafe extern "system" fn ltsdk_core_load_mod_dir(mod_dir_utf8: *const c_char) -> i32 {
     let Some(mod_dir) = string_from_c(mod_dir_utf8) else {
         return LTSDK_ERR_NULL;
@@ -392,11 +413,11 @@ fn finish_oppw4_runtime_boot(result: Result<(), i32>) {
 }
 
 fn reset_oppw4_runtime_boot_state() {
-    if let Some((lock, cvar)) = OPPW4_RUNTIME_BOOT.get() {
-        if let Ok(mut guard) = lock.lock() {
-            *guard = Oppw4RuntimeBootState::Idle;
-            cvar.notify_all();
-        }
+    if let Some((lock, cvar)) = OPPW4_RUNTIME_BOOT.get()
+        && let Ok(mut guard) = lock.lock()
+    {
+        *guard = Oppw4RuntimeBootState::Idle;
+        cvar.notify_all();
     }
 }
 fn initialize_ltsdk_runtime(

@@ -431,10 +431,10 @@ fn zip_package_key(mods_root: &Path, zip_path: &Path) -> String {
         })
         .collect::<Vec<_>>();
 
-    if let Some(last) = parts.last_mut() {
-        if let Some(stem) = Path::new(last).file_stem().and_then(|stem| stem.to_str()) {
-            *last = stem.to_string();
-        }
+    if let Some(last) = parts.last_mut()
+        && let Some(stem) = Path::new(last).file_stem().and_then(|stem| stem.to_str())
+    {
+        *last = stem.to_string();
     }
 
     let key = parts

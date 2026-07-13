@@ -24,7 +24,13 @@ pub fn initialize(game_root: PathBuf) {
     diagnostics::write_log("linkdata backend initialized");
 }
 
-pub fn register_provider(
+/// Registers the virtual file provider with the host loader.
+///
+/// # Safety
+///
+/// `host_context` and `register` must be valid for the duration of this call and must
+/// follow the loader ABI contract.
+pub unsafe fn register_provider(
     host_context: *mut c_void,
     register: HostRegisterFileProviderFn,
 ) -> Result<(), String> {
@@ -238,10 +244,10 @@ impl LinkDataState {
         entry: LinkDataEntryId,
         payload: Vec<u8>,
     ) -> Result<(), String> {
-        if let Some(existing) = self.edits.get(&entry) {
-            if existing.plugin_id != plugin_id {
-                return Err(format!("entry already owned by {}", existing.plugin_id));
-            }
+        if let Some(existing) = self.edits.get(&entry)
+            && existing.plugin_id != plugin_id
+        {
+            return Err(format!("entry already owned by {}", existing.plugin_id));
         }
         self.edits.insert(
             entry,

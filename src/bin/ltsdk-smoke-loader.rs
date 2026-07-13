@@ -37,23 +37,26 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
 
     let library = unsafe { Library::new(&dll_path)? };
-    let initialize: Symbol<Initialize> = unsafe { library.get(b"ltsdk_oppw4_initialize")? };
-    let is_initialized: Symbol<IsInitialized> =
-        unsafe { library.get(b"ltsdk_core_is_initialized")? };
-    let shutdown: Symbol<Shutdown> = unsafe { library.get(b"ltsdk_core_shutdown")? };
-    let init = LoaderSdkInit {
-        version: LTSDK_LOADER_SDK_ABI_VERSION,
-        game_root_utf8: game_root.as_ptr(),
-        plugin_root_utf8: plugin_root.as_ptr(),
-        log: Some(loader_log),
-        register_file_provider: Some(register_file_provider),
-        active_character: Some(active_character),
-        ..LoaderSdkInit::default()
-    };
+    let (init_code, ready, shutdown_code) = {
+        let initialize: Symbol<Initialize> = unsafe { library.get(b"ltsdk_oppw4_initialize")? };
+        let is_initialized: Symbol<IsInitialized> =
+            unsafe { library.get(b"ltsdk_core_is_initialized")? };
+        let shutdown: Symbol<Shutdown> = unsafe { library.get(b"ltsdk_core_shutdown")? };
+        let init = LoaderSdkInit {
+            version: LTSDK_LOADER_SDK_ABI_VERSION,
+            game_root_utf8: game_root.as_ptr(),
+            plugin_root_utf8: plugin_root.as_ptr(),
+            log: Some(loader_log),
+            register_file_provider: Some(register_file_provider),
+            active_character: Some(active_character),
+            ..LoaderSdkInit::default()
+        };
 
-    let init_code = unsafe { initialize(&init) };
-    let ready = wait_until_initialized(&is_initialized, Duration::from_secs(10));
-    let shutdown_code = unsafe { shutdown() };
+        let init_code = unsafe { initialize(&init) };
+        let ready = wait_until_initialized(&is_initialized, Duration::from_secs(10));
+        let shutdown_code = unsafe { shutdown() };
+        (init_code, ready, shutdown_code)
+    };
 
     verify_boot_logs(&log_path)?;
 
@@ -64,9 +67,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         .into());
     }
 
-    drop(initialize);
-    drop(is_initialized);
-    drop(shutdown);
     std::mem::forget(library);
 
     println!(

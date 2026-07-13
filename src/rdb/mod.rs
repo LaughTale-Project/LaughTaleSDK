@@ -168,7 +168,13 @@ pub fn begin_update_batch() -> RdbUpdateBatch {
     RdbUpdateBatch
 }
 
-pub fn register_provider(
+/// Registers the virtual RDB file provider with the host loader.
+///
+/// # Safety
+///
+/// `host_context` and `register` must be valid for the duration of this call and must
+/// follow the loader ABI contract.
+pub unsafe fn register_provider(
     host_context: *mut c_void,
     register: HostRegisterFileProviderFn,
 ) -> Result<(), String> {
@@ -331,13 +337,13 @@ impl RdbBackend {
         }
 
         let key = target_name.to_ascii_lowercase();
-        if let Some(existing) = self.replacements.get(&key) {
-            if existing.plugin_id != plugin_id {
-                return Err(format!(
-                    "RDB target already owned by {}",
-                    existing.plugin_id
-                ));
-            }
+        if let Some(existing) = self.replacements.get(&key)
+            && existing.plugin_id != plugin_id
+        {
+            return Err(format!(
+                "RDB target already owned by {}",
+                existing.plugin_id
+            ));
         }
 
         Ok(RdbReplacementValidation {

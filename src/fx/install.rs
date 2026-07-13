@@ -30,12 +30,12 @@ struct InstallState {
 }
 
 pub(super) fn apply_plan(plan: &FxAuraPlan) -> Result<Option<bool>, String> {
-    if let Ok(guard) = install_state().lock() {
-        if let Some(state) = guard.as_ref() {
-            data::publish_plan(state.data, plan);
-            publish_active_character(state.data, plan);
-            return Ok(Some(true));
-        }
+    if let Ok(guard) = install_state().lock()
+        && let Some(state) = guard.as_ref()
+    {
+        data::publish_plan(state.data, plan);
+        publish_active_character(state.data, plan);
+        return Ok(Some(true));
     }
     Ok(None)
 }

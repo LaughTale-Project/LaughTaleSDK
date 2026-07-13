@@ -494,7 +494,7 @@ fn character_list_uses_imported_bank_and_filters() {
     )
     .expect("list characters");
 
-    assert!(output.characters.len() >= 1);
+    assert!(!output.characters.is_empty());
     assert!(
         output
             .characters

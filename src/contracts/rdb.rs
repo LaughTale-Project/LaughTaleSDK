@@ -116,7 +116,7 @@ pub(crate) fn validate_rdb_target(
     plugin_id: &str,
     target: &str,
     payload: &str,
-) -> Result<(), RdbReplaceOutput> {
+) -> Result<(), Box<RdbReplaceOutput>> {
     let payload_source = match game::resolve_mod_payload_source(payload) {
         Ok(path) => path,
         Err(reason) => {
@@ -124,7 +124,7 @@ pub(crate) fn validate_rdb_target(
                 "rdb.replace rejected target={} payload={} reason={reason}",
                 target, payload
             ));
-            return Err(RdbReplaceOutput {
+            return Err(Box::new(RdbReplaceOutput {
                 accepted: false,
                 target: target.to_string(),
                 payload: payload.to_string(),
@@ -132,7 +132,7 @@ pub(crate) fn validate_rdb_target(
                 payload_size: None,
                 patch_count: None,
                 reason: Some(reason),
-            });
+            }));
         }
     };
 
@@ -141,7 +141,7 @@ pub(crate) fn validate_rdb_target(
             "rdb.replace rejected target={} payload={} reason={reason}",
             target, payload
         ));
-        return Err(RdbReplaceOutput {
+        return Err(Box::new(RdbReplaceOutput {
             accepted: false,
             target: target.to_string(),
             payload: payload.to_string(),
@@ -149,7 +149,7 @@ pub(crate) fn validate_rdb_target(
             payload_size: None,
             patch_count: None,
             reason: Some(reason),
-        });
+        }));
     }
 
     Ok(())

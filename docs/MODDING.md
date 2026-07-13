@@ -1,0 +1,102 @@
+# Modding guide
+
+## Mod layout
+
+LTSDK loads folder mods from `OPPW4/mods/<mod-id>/mod.toml`. It also supports project
+ZIPs placed directly in `OPPW4/mods/`.
+
+```text
+OPPW4/
+  plugins/sdk/sdk.dll
+  mods/
+    my_mod/
+      mod.toml
+      main.ts
+      payload.bin
+```
+
+Every project needs a unique `id` and a TypeScript `entry` file:
+
+```toml
+id = "my_mod"
+name = "My LTSDK mod"
+version = "0.1.0"
+entry = "main.ts"
+```
+
+## Find characters
+
+```ts
+import { character, log } from "oppw4";
+
+const result = character.find("whitebeard");
+if (result.character) {
+  log.info({ message: `${result.character.id} uses entry ${result.character.moveset?.entry}` });
+}
+```
+
+`character.find` accepts canonical IDs and supported aliases. Use `character.list` to
+inspect the known roster.
+
+## Replace a moveset
+
+Place a binary payload beside `main.ts`, then call `moveset.replace`:
+
+```ts
+import { moveset } from "oppw4";
+
+const result = moveset.replace({
+  characterId: "newgate",
+  payload: "whitebeard_moveset.bin",
+});
+```
+
+The payload must be inside the current mod (or its project ZIP). Absolute paths and
+paths containing `..` are rejected.
+
+Vanilla payloads are available under `oppw4-data/movesets/vanilla`. Inspect one with:
+
+```powershell
+cargo run --manifest-path oppw4-data/tools/linkdata_dumper/Cargo.toml -- `
+  json oppw4-data/movesets/vanilla/68-luffy.bin --out luffy.json
+```
+
+## Replace a costume asset
+
+Use `costume.replace` when the character, slot, and texture type are known:
+
+```ts
+import { costume } from "oppw4";
+
+costume.replace({
+  characterId: "newgate",
+  slot: "default",
+  textures: [{ part: "hair", usage: "albedo", payload: "newgate_hair.g1t" }],
+});
+```
+
+For an exact RDB file replacement, use `rdb.replace` with a target from the known RDB
+catalogue. See `examples/typescript/big_mom_costume_patch` for a complete example.
+
+## Events and logs
+
+```ts
+import { game, log, player } from "oppw4";
+
+player.onCharacterChanged(event => {
+  log.info({ message: `Character changed: ${event.currentCharacterId}` });
+});
+
+game.onTick(event => {
+  if (event.frame % 60 === 0) log.info({ message: `Frame ${event.frame}` });
+});
+```
+
+The runtime log is written next to the SDK DLL, normally at
+`OPPW4/plugins/sdk/ltsdk2.log`. Search it for `accepted`, `rejected`, and `failed`.
+
+## Start from an example
+
+The `examples/typescript/` directory contains working templates. Copy one into your
+game's `mods/` directory, change its `id`, and replace the placeholder payloads with
+your own files.

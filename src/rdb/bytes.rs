@@ -1,10 +1,10 @@
 use super::RdbError;
 
 pub(crate) fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, RdbError> {
-    let Some(slice) = bytes.get(offset..offset + 4) else {
+    let Some(slice) = bytes.get(offset..offset.saturating_add(4)) else {
         return Err(RdbError::TooSmall);
     };
-    Ok(u32::from_le_bytes(slice.try_into().unwrap()))
+    Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
 pub(crate) fn read_c_string(bytes: &[u8]) -> String {

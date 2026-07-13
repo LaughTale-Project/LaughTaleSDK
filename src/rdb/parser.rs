@@ -103,7 +103,7 @@ fn parse_block(bytes: &[u8], offset: usize) -> Result<RdbBlock, RdbError> {
     Ok(RdbBlock {
         offset,
         length,
-        kind: bytes[offset..offset + 4].try_into().unwrap(),
+        kind: *b"IDRK",
         field_10: read_u32(bytes, offset + 0x10)?,
         data_offset: read_u32(bytes, offset + 0x18)?,
         field_20: read_u32(bytes, offset + 0x20)?,

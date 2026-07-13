@@ -27,13 +27,12 @@ pub fn tracked_read_from_path(path: &str) -> Option<TrackedRead> {
 
 fn tracked_archive_name(file_name: &str) -> Option<(String, TrackedFileKind)> {
     let lower = file_name.to_ascii_lowercase();
-    if let Some(index) = lower.find(".rdb.bin") {
-        if lower[index + ".rdb.bin".len()..]
+    if let Some(index) = lower.find(".rdb.bin")
+        && lower[index + ".rdb.bin".len()..]
             .chars()
             .all(|character| character.is_ascii_digit())
-        {
-            return Some((file_name[..index].to_string(), TrackedFileKind::Data));
-        }
+    {
+        return Some((file_name[..index].to_string(), TrackedFileKind::Data));
     }
     if lower.ends_with(".rdb.bin") {
         return Some((

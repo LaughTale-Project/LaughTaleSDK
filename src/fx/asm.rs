@@ -45,25 +45,6 @@ pub(crate) fn emit_absolute_jump(code: &mut Vec<u8>, target: usize, mode: Absolu
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn absolute_jump_can_preserve_rax() {
-        let mut code = Vec::new();
-        emit_absolute_jump(
-            &mut code,
-            0x1122_3344_5566_7788,
-            AbsoluteJumpMode::PreserveRax,
-        );
-
-        assert_eq!(code[0], 0x50);
-        assert_eq!(&code[1..3], &[0x48, 0xb8]);
-        assert_eq!(&code[11..], &[0x48, 0x87, 0x04, 0x24, 0xc3]);
-    }
-}
-
 pub(crate) fn emit_jump(code: &mut Vec<u8>) -> Rel32Patch {
     let instruction_offset = code.len();
     code.push(0xe9);
@@ -212,4 +193,23 @@ fn emit_disp32_placeholder(code: &mut Vec<u8>) -> Disp32Patch {
     let offset = code.len();
     code.extend_from_slice(&0i32.to_le_bytes());
     Disp32Patch { offset }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absolute_jump_can_preserve_rax() {
+        let mut code = Vec::new();
+        emit_absolute_jump(
+            &mut code,
+            0x1122_3344_5566_7788,
+            AbsoluteJumpMode::PreserveRax,
+        );
+
+        assert_eq!(code[0], 0x50);
+        assert_eq!(&code[1..3], &[0x48, 0xb8]);
+        assert_eq!(&code[11..], &[0x48, 0x87, 0x04, 0x24, 0xc3]);
+    }
 }
