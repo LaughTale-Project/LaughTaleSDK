@@ -3,8 +3,9 @@
 mod sdk;
 
 use crate::contracts::{
-    GameTick, MissionEnd, MissionEndPayload, MissionStart, MissionStartPayload,
-    PlayerCharacterChanged, PlayerCharacterChangedPayload, register_ltsdk_contracts,
+    DifficultyChanged, DifficultyChangedPayload, GameTick, MissionEnd, MissionEndPayload,
+    MissionStart, MissionStartPayload, PlayerCharacterChanged, PlayerCharacterChangedPayload,
+    RankResult, RankResultPayload, RewardsGranted, RewardsGrantedPayload, register_ltsdk_contracts,
 };
 use crate::diagnostics;
 use crate::discovery::{DiscoveredMod, DiscoveryOutput, ModDiscovery};
@@ -262,6 +263,23 @@ impl LtsdkRuntime {
 
     pub fn emit_mission_end(&self, payload: &MissionEndPayload) -> Result<(), VmError> {
         self.vm.emit_callback::<MissionEnd>(payload).map(|_| ())
+    }
+
+    pub fn emit_difficulty_changed(
+        &self,
+        payload: &DifficultyChangedPayload,
+    ) -> Result<(), VmError> {
+        self.vm
+            .emit_callback::<DifficultyChanged>(payload)
+            .map(|_| ())
+    }
+
+    pub fn emit_rank_result(&self, payload: &RankResultPayload) -> Result<(), VmError> {
+        self.vm.emit_callback::<RankResult>(payload).map(|_| ())
+    }
+
+    pub fn emit_rewards_granted(&self, payload: &RewardsGrantedPayload) -> Result<(), VmError> {
+        self.vm.emit_callback::<RewardsGranted>(payload).map(|_| ())
     }
 
     pub fn shutdown(self) -> Result<(), VmError> {

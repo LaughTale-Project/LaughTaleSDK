@@ -78,8 +78,15 @@ Ce qui n'est pas encore branché: hooks mémoire génériques et données runtim
 La verticale mission/rang possède aussi une première implémentation ciblée :
 `mission.current`, `mission.onStart`, `mission.onEnd` et un `RankCounter`
 TypeScript peuvent remplacer le grade produit par le helper vanilla `count`.
-Les rangs temps/fusion, rewards et catalogues de missions restent documentés
+Les mutations de rewards et le catalogue nommé des missions restent documentés
 comme travaux suivants dans `docs/10-legacy-feature-gap.md`.
+
+La difficulté courante et ses changements sont maintenant exposés par
+`difficulty.current` / `difficulty.onChanged`. Le résultat vanilla et les
+récompenses de fin de mission sont exposés en lecture seule par `rank.onResult`
+et `rewards.onGranted` (Berry, points d'équipage et médailles). Les signatures
+doivent encore être validées dans le jeu cible avant d'activer les mutations de
+récompenses.
 
 ## Package et smoke test
 

@@ -45,6 +45,7 @@ impl AtomicRankPolicy {
         self.enabled.store(false, Ordering::Release);
     }
 
+    #[cfg(any(windows, test))]
     fn grade(&self, kind: RankCounterKind, value: f64) -> Option<u8> {
         if !self.enabled.load(Ordering::Acquire) {
             return None;

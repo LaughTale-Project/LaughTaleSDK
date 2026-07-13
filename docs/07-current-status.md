@@ -83,10 +83,22 @@ Contrats presents aujourd'hui:
 - `mission.current`
 - `mission.onStart`
 - `mission.onEnd`
+- `difficulty.current`
+- `difficulty.onChanged`
 - `rank.createCounter`
 - `counter.useRequirements`
 - `counter.current`
+- `rank.onResult`
+- `rewards.onGranted`
 - `game.onTick`
+
+La verticale resultat/rewards capture maintenant les helpers runtime historiques
+sans recalculer le rang dans LTSDK : rang count, rang time, rang fusionne, rang
+final, Berry, points d'equipage et medailles. Les hooks ne font que copier des
+snapshots bornes ; les callbacks RustTS sont emis ensuite par la pompe runtime.
+Les slots de rang inconnus conservent leur valeur brute. La mutation des Berry
+reste volontairement desactivee tant que cette nouvelle integration n'a pas ete
+revalidee en jeu.
 
 Le contrat le plus prouve en jeu aujourd'hui reste `moveset.replace`, parce qu'il a ete observe visuellement dans OPPW4.
 

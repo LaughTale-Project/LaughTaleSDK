@@ -2,6 +2,7 @@
 
 mod character;
 mod costume;
+mod difficulty;
 mod fx;
 mod game;
 mod log;
@@ -11,9 +12,13 @@ mod payload;
 mod player;
 mod rank;
 mod rdb;
+mod rewards;
 
 pub use character::{CharacterFind, CharacterList};
 pub use costume::{CostumeList, CostumeReplace};
+pub use difficulty::{
+    DifficultyChanged, DifficultyChangedPayload, DifficultyCurrent, DifficultySnapshot,
+};
 pub use fx::{FxAdd, FxClear, FxDisableAura, FxSetAura};
 pub use game::{GameTick, GameTickPayload};
 pub use log::LogInfo;
@@ -23,8 +28,12 @@ pub use mission::{
 pub use moveset::MovesetReplace;
 pub use payload::PayloadRead;
 pub use player::{PlayerCharacterChanged, PlayerCharacterChangedPayload, PlayerCurrent};
-pub use rank::{RankCounterCreate, RankCounterCurrent, RankCounterUseRequirements};
+pub use rank::{
+    RankCounterCreate, RankCounterCurrent, RankCounterUseRequirements, RankResult,
+    RankResultPayload,
+};
 pub use rdb::RdbReplace;
+pub use rewards::{RewardsGranted, RewardsGrantedPayload};
 use rustts::{InMemoryHostContractRegistry, VmError};
 
 /// Registers the first LTSDK-2.0 contract set in a `RustTS` registry.
@@ -36,6 +45,8 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<RdbReplace>()?
         .typed_function::<CostumeList>()?
         .typed_function::<CostumeReplace>()?
+        .typed_function::<DifficultyCurrent>()?
+        .typed_callback::<DifficultyChanged>()?
         .typed_function::<MovesetReplace>()?
         .typed_function::<PayloadRead>()?
         .typed_function::<FxAdd>()?
@@ -50,6 +61,8 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<RankCounterCreate>()?
         .typed_function::<RankCounterCurrent>()?
         .typed_function::<RankCounterUseRequirements>()?
+        .typed_callback::<RankResult>()?
+        .typed_callback::<RewardsGranted>()?
         .typed_callback::<GameTick>()?;
     Ok(())
 }

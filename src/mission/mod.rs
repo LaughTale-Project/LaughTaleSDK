@@ -97,9 +97,16 @@ mod tests {
         ));
         assert_eq!(current().expect("active mission").id, "mission_0035");
 
-        let unchanged =
+        let changed =
             start_for_test(35, MissionMode::FreeLog, DifficultyId::Hard).expect("update mission");
-        assert!(unchanged.is_empty());
+        assert!(matches!(
+            changed.as_slice(),
+            [MissionTransition::DifficultyChanged {
+                previous: DifficultyId::Normal,
+                current: DifficultyId::Hard,
+                ..
+            }]
+        ));
         assert_eq!(
             current().expect("updated mission").difficulty,
             DifficultyId::Hard

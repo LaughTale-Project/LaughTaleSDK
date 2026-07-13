@@ -1,4 +1,6 @@
-use rustts::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
+use rustts::{
+    HostCallback, HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::rank::{
@@ -141,4 +143,30 @@ fn mutation_output(
             reason: Some(error.to_string()),
         },
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RankResultPayload {
+    pub result: crate::result::MissionResultSnapshot,
+}
+
+pub struct RankResult;
+
+impl HostContract for RankResult {
+    const NAME: &'static str = "rank.result";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["rank", "onResult"];
+
+    fn schema() -> Schema {
+        RankResultPayload::schema()
+    }
+
+    fn kind() -> HostContractKind {
+        HostContractKind::Callback
+    }
+}
+
+impl HostCallback for RankResult {
+    type Payload = RankResultPayload;
 }

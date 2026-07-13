@@ -4,6 +4,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 
+#[cfg(test)]
+use std::sync::{Mutex, MutexGuard};
+
 use crate::diagnostics;
 use crate::ffi::{
     HostActiveCharacterFn, HostGameStatusFn, HostModuleBaseFn, HostReadMemoryFn, HostScanMemoryFn,
@@ -28,6 +31,16 @@ pub struct GameContext {
 }
 
 static CONTEXT: OnceLock<RwLock<GameContext>> = OnceLock::new();
+
+#[cfg(test)]
+static TEST_CONTEXT_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
+pub(crate) fn test_context_lock() -> MutexGuard<'static, ()> {
+    TEST_CONTEXT_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 pub fn set_context(context: GameContext) {
     let cell = CONTEXT.get_or_init(|| RwLock::new(GameContext::default()));
@@ -343,6 +356,7 @@ mod tests {
 
     #[test]
     fn exact_zip_payload_resolves_archive_entry_without_cross_archive_ambiguity() {
+        let _guard = test_context_lock();
         let temp = tempdir().expect("temp dir");
         let mods = temp.path().join("mods");
         std::fs::create_dir_all(&mods).expect("mods dir");
@@ -364,6 +378,7 @@ mod tests {
 
     #[test]
     fn exact_zip_payload_allows_bang_in_archive_name() {
+        let _guard = test_context_lock();
         let temp = tempdir().expect("temp dir");
         let mods = temp.path().join("mods");
         std::fs::create_dir_all(&mods).expect("mods dir");

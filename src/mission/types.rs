@@ -58,5 +58,10 @@ pub struct MissionSnapshot {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MissionTransition {
     Started(MissionSnapshot),
+    DifficultyChanged {
+        mission: MissionSnapshot,
+        previous: DifficultyId,
+        current: DifficultyId,
+    },
     Ended(MissionSnapshot),
 }

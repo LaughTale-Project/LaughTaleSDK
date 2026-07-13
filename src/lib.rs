@@ -18,6 +18,8 @@ pub mod manifest;
 pub mod mission;
 pub mod rank;
 pub mod rdb;
+pub mod result;
+pub mod rewards;
 pub mod runtime;
 
 pub use contracts::register_ltsdk_contracts;

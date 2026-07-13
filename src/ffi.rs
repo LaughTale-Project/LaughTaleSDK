@@ -164,6 +164,8 @@ pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit)
     set_game_context(init, mod_root.clone());
     initialize_linkdata(init);
     initialize_rdb(init);
+    crate::result::install_hook();
+    crate::rewards::install_hook();
     crate::active_character::start();
     let log_sink = LoaderLogSink {
         host_context: init.host_context as usize,
@@ -513,7 +515,8 @@ fn spawn_event_pump() {
 
 fn event_pump() {
     use crate::contracts::{
-        GameTickPayload, MissionEndPayload, MissionStartPayload, PlayerCharacterChangedPayload,
+        DifficultyChangedPayload, GameTickPayload, MissionEndPayload, MissionStartPayload,
+        PlayerCharacterChangedPayload, RankResultPayload, RewardsGrantedPayload,
     };
     use crate::mission::MissionTransition;
 
@@ -590,6 +593,29 @@ fn event_pump() {
                         diagnostics::warn("events", format!("mission.start emit failed: {error}"));
                     }
                 }
+                MissionTransition::DifficultyChanged {
+                    mission,
+                    previous,
+                    current,
+                } => {
+                    diagnostics::info(
+                        "events",
+                        format!(
+                            "difficulty.changed emit mission={} previous={previous:?} current={current:?} sequence={}",
+                            mission.id, mission.sequence
+                        ),
+                    );
+                    if let Err(error) = runtime.emit_difficulty_changed(&DifficultyChangedPayload {
+                        mission,
+                        previous,
+                        current,
+                    }) {
+                        diagnostics::warn(
+                            "events",
+                            format!("difficulty.changed emit failed: {error}"),
+                        );
+                    }
+                }
                 MissionTransition::Ended(mission) => {
                     crate::rank::end_mission(mission.sequence);
                     diagnostics::info(
@@ -603,6 +629,40 @@ fn event_pump() {
                         diagnostics::warn("events", format!("mission.end emit failed: {error}"));
                     }
                 }
+            }
+        }
+
+        for raw in crate::result::drain_pending() {
+            let payload = RankResultPayload {
+                result: crate::result::snapshot(raw),
+            };
+            diagnostics::info(
+                "events",
+                format!(
+                    "rank.result emit mission={} final_slot={}",
+                    payload.result.mission_runtime_id, payload.result.final_grade.raw_slot
+                ),
+            );
+            if let Err(error) = runtime.emit_rank_result(&payload) {
+                diagnostics::warn("events", format!("rank.result emit failed: {error}"));
+            }
+        }
+
+        for rewards in crate::rewards::drain_pending() {
+            let payload = RewardsGrantedPayload { rewards };
+            diagnostics::info(
+                "events",
+                format!(
+                    "rewards.granted emit rank_slot={} berry={}",
+                    payload.rewards.rank.raw_slot,
+                    payload
+                        .rewards
+                        .berry
+                        .map_or_else(|| "none".to_string(), |value| value.to_string())
+                ),
+            );
+            if let Err(error) = runtime.emit_rewards_granted(&payload) {
+                diagnostics::warn("events", format!("rewards.granted emit failed: {error}"));
             }
         }
 
@@ -714,11 +774,8 @@ mod tests {
     use super::*;
     use std::ffi::CString;
     use std::fs;
-    use std::sync::Mutex;
     use std::time::Duration;
     use tempfile::tempdir;
-
-    static FFI_TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn default_loader_init_matches_abi() {
@@ -733,7 +790,7 @@ mod tests {
 
     #[test]
     fn ffi_initialize_loads_plugin_root_mods_and_shutdown_clears_runtime() {
-        let _guard = FFI_TEST_LOCK.lock().expect("ffi test lock");
+        let _guard = crate::game::test_context_lock();
         let temp = tempdir().expect("temp dir");
         let mod_dir = temp.path().join("mods").join("ffi_mod");
         fs::create_dir_all(&mod_dir).expect("create mod dir");
@@ -764,7 +821,7 @@ mod tests {
 
     #[test]
     fn ltsdk_oppw4_initialize_registers_file_providers() {
-        let _guard = FFI_TEST_LOCK.lock().expect("ffi test lock");
+        let _guard = crate::game::test_context_lock();
         unsafe extern "system" fn register_file_provider(
             host_context: *mut c_void,
             provider: *const crate::linkdata::Oppw4FileProvider,
@@ -815,7 +872,7 @@ mod tests {
     }
     #[test]
     fn ltsdk_oppw4_initialize_loads_game_root_mods() {
-        let _guard = FFI_TEST_LOCK.lock().expect("ffi test lock");
+        let _guard = crate::game::test_context_lock();
         let temp = tempdir().expect("temp dir");
         let game_root = temp.path().join("game");
         let plugin_root = temp.path().join("plugins").join("sdk");

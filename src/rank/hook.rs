@@ -1,4 +1,7 @@
-use super::{RankCounterError, RankCounterKind};
+use super::RankCounterError;
+
+#[cfg(windows)]
+use super::RankCounterKind;
 
 #[cfg(windows)]
 use std::mem;

@@ -35,6 +35,7 @@ pub enum RankGrade {
 }
 
 impl RankGrade {
+    #[cfg(any(windows, test))]
     pub(super) const fn slot(self) -> u8 {
         match self {
             Self::D => 0,

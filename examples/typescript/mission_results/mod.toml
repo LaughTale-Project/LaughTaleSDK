@@ -1,0 +1,4 @@
+[mod]
+id = "mission_results"
+name = "Mission Results Logger"
+entry = "main.ts"

@@ -1,7 +1,8 @@
 use ltsdk::contracts::{
-    CharacterFind, CharacterList, CostumeList, CostumeReplace, FxAdd, FxClear, FxDisableAura,
-    FxSetAura, MovesetReplace, PayloadRead, PlayerCharacterChanged, PlayerCurrent,
-    RankCounterCreate, RankCounterCurrent, RankCounterUseRequirements, RdbReplace,
+    CharacterFind, CharacterList, CostumeList, CostumeReplace, DifficultyChangedPayload, FxAdd,
+    FxClear, FxDisableAura, FxSetAura, MovesetReplace, PayloadRead, PlayerCharacterChanged,
+    PlayerCurrent, RankCounterCreate, RankCounterCurrent, RankCounterUseRequirements,
+    RankResultPayload, RdbReplace, RewardsGrantedPayload,
 };
 use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::fx;
@@ -81,6 +82,9 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("current(input: MissionCurrentInput): MissionCurrentOutput"));
     assert!(sdk.contains("onStart(handler: HostEventHandler<\"mission.start\">): void"));
     assert!(sdk.contains("onEnd(handler: HostEventHandler<\"mission.end\">): void"));
+    assert!(sdk.contains("export const difficulty = {"));
+    assert!(sdk.contains("current(input: DifficultyCurrentInput): DifficultyCurrentOutput"));
+    assert!(sdk.contains("onChanged(handler: HostEventHandler<\"difficulty.changed\">): void"));
     assert!(sdk.contains("export const rank = {"));
     assert!(sdk.contains("type RankCounterKind = \"count\" | \"time\";"));
     assert!(sdk.contains("type RankCounterSource = \"vanilla\";"));
@@ -91,6 +95,9 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(
         sdk.contains("useRequirements(requirements: RankRequirements): RankCounterMutationOutput")
     );
+    assert!(sdk.contains("onResult(handler: HostEventHandler<\"rank.result\">): void"));
+    assert!(sdk.contains("export const rewards = {"));
+    assert!(sdk.contains("onGranted(handler: HostEventHandler<\"rewards.granted\">): void"));
     assert!(dts.contains("declare namespace costume"));
     assert!(dts.contains("export function list(input: CostumeListInput): CostumeListOutput"));
     assert!(
@@ -111,6 +118,9 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(dts.contains("\"game.tick\": GameTickPayload"));
     assert!(dts.contains("\"mission.start\": MissionStartPayload"));
     assert!(dts.contains("\"mission.end\": MissionEndPayload"));
+    assert!(dts.contains("\"difficulty.changed\": DifficultyChangedPayload"));
+    assert!(dts.contains("\"rank.result\": RankResultPayload"));
+    assert!(dts.contains("\"rewards.granted\": RewardsGrantedPayload"));
 
     runtime.shutdown().expect("shutdown runtime");
 }
@@ -851,6 +861,92 @@ export function observed() {
         .expect("call observed");
 
     assert_eq!(observed, json!("zoro"));
+    runtime.shutdown().expect("shutdown runtime");
+}
+
+#[test]
+fn difficulty_result_and_rewards_callbacks_are_emitted_through_rustts() {
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
+    let temp = tempdir().expect("create temp dir");
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+
+    runtime
+        .vm()
+        .load_script(
+            "result_listener",
+            r#"
+import { difficulty, rank, rewards } from "oppw4";
+
+let observed = { difficulty: "none", rank: -1, berry: -1, medals: 0 };
+difficulty.onChanged(event => { observed.difficulty = event.current; });
+rank.onResult(event => { observed.rank = event.result.finalGrade.rawSlot; });
+rewards.onGranted(event => {
+  observed.berry = event.rewards.berry ?? -1;
+  observed.medals = event.rewards.medals.length;
+});
+export function status() { return observed; }
+"#,
+        )
+        .expect("load result listener");
+
+    runtime
+        .emit_difficulty_changed(
+            &serde_json::from_value::<DifficultyChangedPayload>(json!({
+                "mission": {
+                    "sequence": 7,
+                    "id": "mission_0035",
+                    "runtimeId": 35,
+                    "mode": "freeLog",
+                    "difficulty": "hard"
+                },
+                "previous": "normal",
+                "current": "hard"
+            }))
+            .expect("difficulty payload"),
+        )
+        .expect("emit difficulty callback");
+    runtime
+        .emit_rank_result(
+            &serde_json::from_value::<RankResultPayload>(json!({
+                "result": {
+                    "mission": null,
+                    "missionRuntimeId": 35,
+                    "state": 1,
+                    "count": { "rawSlot": 4, "grade": "S" },
+                    "time": { "rawSlot": 3, "grade": "A" },
+                    "merge": { "rawSlot": 4, "grade": "S" },
+                    "finalGrade": { "rawSlot": 5, "grade": "S+" },
+                    "crewPoints": 180
+                }
+            }))
+            .expect("rank result payload"),
+        )
+        .expect("emit rank result callback");
+    runtime
+        .emit_rewards_granted(
+            &serde_json::from_value::<RewardsGrantedPayload>(json!({
+                "rewards": {
+                    "rank": { "rawSlot": 5, "grade": "S+" },
+                    "berry": 321,
+                    "crewPoints": 180,
+                    "medals": [{ "itemId": 77, "amount": 2, "isNew": true }],
+                    "result": null
+                }
+            }))
+            .expect("rewards payload"),
+        )
+        .expect("emit rewards callback");
+
+    let status = runtime
+        .vm()
+        .call_function("result_listener", "status", Vec::new())
+        .expect("read result listener status");
+    assert_eq!(
+        status,
+        json!({ "difficulty": "hard", "rank": 5, "berry": 321, "medals": 1 })
+    );
     runtime.shutdown().expect("shutdown runtime");
 }
 

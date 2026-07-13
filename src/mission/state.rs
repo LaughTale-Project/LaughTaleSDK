@@ -29,7 +29,15 @@ pub(super) fn update_observed(
         .map_err(|_| MissionRefreshError::StateUnavailable)?;
     if is_same_session(state.current.as_ref(), observed.as_ref()) {
         if let (Some(current), Some(observed)) = (state.current.as_mut(), observed) {
+            let previous = current.difficulty;
             current.difficulty = observed.difficulty;
+            if previous != observed.difficulty {
+                return Ok(vec![MissionTransition::DifficultyChanged {
+                    mission: current.clone(),
+                    previous,
+                    current: observed.difficulty,
+                }]);
+            }
         }
         return Ok(Vec::new());
     }

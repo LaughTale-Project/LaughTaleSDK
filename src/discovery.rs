@@ -596,6 +596,14 @@ fn collect_files_into(root: &Path, files: &mut Vec<PathBuf>) {
 
 fn safe_zip_entry_path(name: &str) -> Option<PathBuf> {
     let normalized = name.replace('\\', "/");
+    if normalized.as_bytes().get(1) == Some(&b':')
+        && normalized
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphabetic)
+    {
+        return None;
+    }
     let path = Path::new(&normalized);
     if path.is_absolute() {
         return None;
