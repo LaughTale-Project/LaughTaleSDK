@@ -24,6 +24,23 @@ __ltsdkRank.createCounter = input => {
 };
 "#;
 
+pub(super) fn overlay_prelude(mod_id: &str) -> String {
+    let owner = serde_json::to_string(mod_id).expect("mod id is serializable");
+    format!(
+        r#"
+import {{ overlay as __ltsdkOverlay }} from "oppw4";
+const __ltsdkRegisterTab = __ltsdkOverlay.registerTab;
+const __ltsdkUnregisterTab = __ltsdkOverlay.unregisterTab;
+const __ltsdkOnAction = __ltsdkOverlay.onAction;
+__ltsdkOverlay.registerTab = tab => __ltsdkRegisterTab({{ owner: {owner}, tab }});
+__ltsdkOverlay.unregisterTab = tabId => __ltsdkUnregisterTab({{ owner: {owner}, tabId }});
+__ltsdkOverlay.onAction = handler => __ltsdkOnAction(action => {{
+  if (action.owner === {owner}) handler(action);
+}});
+"#
+    )
+}
+
 pub(super) fn enhance_generated_sdk(output_dir: &Path) -> Result<(), VmError> {
     let declarations_path = output_dir.join("rustts.d.ts");
     let sdk_path = output_dir.join("rustts.sdk.ts");
@@ -34,6 +51,18 @@ pub(super) fn enhance_generated_sdk(output_dir: &Path) -> Result<(), VmError> {
         ENHANCED_HANDLE_TYPE,
         "rank counter declaration",
     )?;
+    let declarations = replace_required(
+        declarations,
+        "  export function registerTab(input: OverlayRegisterTabInput): OverlayMutationOutput;",
+        "  export function registerTab(tab: OverlayTab): OverlayMutationOutput;",
+        "overlay.registerTab declaration",
+    )?;
+    let declarations = replace_required(
+        declarations,
+        "  export function unregisterTab(input: OverlayUnregisterTabInput): OverlayMutationOutput;",
+        "  export function unregisterTab(tabId: string): OverlayMutationOutput;",
+        "overlay.unregisterTab declaration",
+    )?;
     fs::write(declarations_path, declarations)?;
 
     let sdk = replace_required(
@@ -41,6 +70,18 @@ pub(super) fn enhance_generated_sdk(output_dir: &Path) -> Result<(), VmError> {
         HANDLE_TYPE,
         ENHANCED_HANDLE_TYPE,
         "rank counter SDK type",
+    )?;
+    let sdk = replace_required(
+        sdk,
+        "  registerTab(input: OverlayRegisterTabInput): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.registerTab\", input);\n  },",
+        "  registerTab(tab: OverlayTab): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.registerTab\", { owner: \"__generated_sdk__\", tab });\n  },",
+        "overlay.registerTab SDK wrapper",
+    )?;
+    let sdk = replace_required(
+        sdk,
+        "  unregisterTab(input: OverlayUnregisterTabInput): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.unregisterTab\", input);\n  },",
+        "  unregisterTab(tabId: string): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.unregisterTab\", { owner: \"__generated_sdk__\", tabId });\n  },",
+        "overlay.unregisterTab SDK wrapper",
     )?;
     let sdk = replace_required(
         sdk,

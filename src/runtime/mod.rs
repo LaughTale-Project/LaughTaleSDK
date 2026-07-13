@@ -4,8 +4,9 @@ mod sdk;
 
 use crate::contracts::{
     DifficultyChanged, DifficultyChangedPayload, GameTick, MissionEnd, MissionEndPayload,
-    MissionStart, MissionStartPayload, PlayerCharacterChanged, PlayerCharacterChangedPayload,
-    RankResult, RankResultPayload, RewardsGranted, RewardsGrantedPayload, register_ltsdk_contracts,
+    MissionStart, MissionStartPayload, OverlayActionEvent, PlayerCharacterChanged,
+    PlayerCharacterChangedPayload, RankResult, RankResultPayload, RewardsGranted,
+    RewardsGrantedPayload, register_ltsdk_contracts,
 };
 use crate::diagnostics;
 use crate::discovery::{DiscoveredMod, DiscoveryOutput, ModDiscovery};
@@ -152,7 +153,7 @@ impl LtsdkRuntime {
                     .vm
                     .load_script_with_policy(
                         id.clone(),
-                        with_mod_prelude(&source),
+                        with_mod_prelude(&source, &id),
                         ScriptRetentionPolicy::DemountWhenIdle,
                     )
                     .map_err(|source| ModLoadError::LoadScript { id, source }),
@@ -282,6 +283,15 @@ impl LtsdkRuntime {
         self.vm.emit_callback::<RewardsGranted>(payload).map(|_| ())
     }
 
+    pub fn emit_overlay_action(
+        &self,
+        payload: &crate::overlay::OverlayAction,
+    ) -> Result<(), VmError> {
+        self.vm
+            .emit_callback::<OverlayActionEvent>(payload)
+            .map(|_| ())
+    }
+
     pub fn shutdown(self) -> Result<(), VmError> {
         self.vm.shutdown()
     }
@@ -293,15 +303,19 @@ impl LtsdkRuntime {
     ) -> Result<ScriptSnapshot, VmError> {
         let wrapper_path = wrapper_entry_path(entry_path, &id)?;
         let source = fs::read_to_string(entry_path).map_err(VmError::from)?;
-        fs::write(&wrapper_path, with_mod_prelude(&source)).map_err(VmError::from)?;
+        fs::write(&wrapper_path, with_mod_prelude(&source, &id)).map_err(VmError::from)?;
         let result = self.vm.load_script_project(id, &wrapper_path);
         let _ = fs::remove_file(&wrapper_path);
         result
     }
 }
 
-fn with_mod_prelude(source: &str) -> String {
-    format!("{}\n{source}", sdk::RANK_PRELUDE)
+fn with_mod_prelude(source: &str, mod_id: &str) -> String {
+    format!(
+        "{}\n{}\n{source}",
+        sdk::RANK_PRELUDE,
+        sdk::overlay_prelude(mod_id)
+    )
 }
 
 fn wrapper_entry_path(entry_path: &Path, id: &str) -> Result<PathBuf, VmError> {

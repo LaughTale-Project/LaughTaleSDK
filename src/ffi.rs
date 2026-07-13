@@ -164,9 +164,11 @@ pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit)
     set_game_context(init, mod_root.clone());
     initialize_linkdata(init);
     initialize_rdb(init);
+    crate::overlay::configure_debug(init.debug_enabled != 0);
     crate::result::install_hook();
     crate::rewards::install_hook();
     crate::active_character::start();
+    crate::overlay::start_backend();
     let log_sink = LoaderLogSink {
         host_context: init.host_context as usize,
         log: init.log,
@@ -555,6 +557,26 @@ fn event_pump() {
         if frame == 1 || frame.saturating_sub(last_stats_frame) >= 300 {
             runtime.log_stats_summary("runtime", "event_pump");
             last_stats_frame = frame;
+        }
+        if frame == 1 || frame.is_multiple_of(30) {
+            let summary = runtime
+                .stats()
+                .map(|stats| {
+                    format!(
+                        "scripts={} active={} workers={} cache={}",
+                        stats.loaded_scripts,
+                        stats.memory.active_scripts,
+                        stats.worker_count,
+                        stats.cache_entries
+                    )
+                })
+                .unwrap_or_else(|error| format!("unavailable: {error}"));
+            crate::overlay::update_debug_tab(frame, summary);
+        }
+        for action in crate::overlay::drain_actions() {
+            if let Err(error) = runtime.emit_overlay_action(&action) {
+                diagnostics::warn("events", format!("overlay.action emit failed: {error}"));
+            }
         }
 
         let mission_transitions = match crate::mission::refresh_from_game() {

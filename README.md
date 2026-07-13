@@ -88,9 +88,16 @@ et `rewards.onGranted` (Berry, points d'équipage et médailles). Les signatures
 doivent encore être validées dans le jeu cible avant d'activer les mutations de
 récompenses.
 
+Un premier overlay eGUI DirectX 9 est également intégré. `F10` affiche une
+fenêtre dont les tabs sont enregistrés par les mods TypeScript via
+`overlay.registerTab(...)`; les boutons remontent par `overlay.onAction(...)`.
+Le flag debug du loader ajoute un tab natif avec les informations runtime,
+mission, personnage et remplacements de fichiers. Voir
+`docs/13-overlay-egui.md` et l'exemple `examples/typescript/overlay_status`.
+
 ## Package et smoke test
 
-Le repo pin le toolchain dans `rust-toolchain.toml` (`nightly-2026-03-06`). Depuis la racine du repo, `cargo` utilisera donc le même toolchain que le script de build.
+Le repo pin le toolchain stable dans `rust-toolchain.toml` (`1.96`). Depuis la racine du repo, `cargo` utilisera donc le même toolchain que le script de build.
 
 Construire la DLL:
 

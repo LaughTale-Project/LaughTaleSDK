@@ -62,6 +62,15 @@ pub fn replace_entry(
     guard.replace_entry(plugin_id, file, LinkDataEntryId::new(entry), payload)
 }
 
+#[must_use]
+pub fn replacement_count() -> usize {
+    BACKEND
+        .get_or_init(|| Mutex::new(LinkDataBackend::default()))
+        .lock()
+        .map(|guard| guard.states.values().map(LinkDataState::patch_count).sum())
+        .unwrap_or_default()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LinkDataReplaceReport {
     pub patch_count: usize,

@@ -98,6 +98,10 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("onResult(handler: HostEventHandler<\"rank.result\">): void"));
     assert!(sdk.contains("export const rewards = {"));
     assert!(sdk.contains("onGranted(handler: HostEventHandler<\"rewards.granted\">): void"));
+    assert!(sdk.contains("export const overlay = {"));
+    assert!(sdk.contains("registerTab(tab: OverlayTab): OverlayMutationOutput"));
+    assert!(sdk.contains("unregisterTab(tabId: string): OverlayMutationOutput"));
+    assert!(sdk.contains("onAction(handler: HostEventHandler<\"overlay.action\">): void"));
     assert!(dts.contains("declare namespace costume"));
     assert!(dts.contains("export function list(input: CostumeListInput): CostumeListOutput"));
     assert!(
@@ -121,7 +125,56 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(dts.contains("\"difficulty.changed\": DifficultyChangedPayload"));
     assert!(dts.contains("\"rank.result\": RankResultPayload"));
     assert!(dts.contains("\"rewards.granted\": RewardsGrantedPayload"));
+    assert!(dts.contains("\"overlay.action\": OverlayAction"));
+    assert!(dts.contains("export function registerTab(tab: OverlayTab): OverlayMutationOutput"));
+    assert!(dts.contains("export function unregisterTab(tabId: string): OverlayMutationOutput"));
 
+    runtime.shutdown().expect("shutdown runtime");
+}
+
+#[test]
+fn typescript_overlay_tabs_are_namespaced_and_actions_are_filtered_by_mod() {
+    let _guard = test_lock();
+    game::set_context(GameContext::default());
+    let temp = tempdir().expect("create temp dir");
+    let mod_dir = temp.path().join("mods").join("overlay_status");
+    let example_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join("typescript")
+        .join("overlay_status");
+    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    std::fs::copy(example_dir.join("mod.toml"), mod_dir.join("mod.toml")).expect("copy manifest");
+    std::fs::copy(example_dir.join("main.ts"), mod_dir.join("main.ts")).expect("copy entry");
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    runtime.load_mod_dir(&mod_dir).expect("load overlay mod");
+    assert!(ltsdk::overlay::snapshot().iter().any(|registered| {
+        registered.owner == "overlay_status" && registered.tab.id == "status"
+    }));
+
+    runtime
+        .emit_overlay_action(&ltsdk::overlay::OverlayAction {
+            owner: "another_mod".to_string(),
+            tab_id: "status".to_string(),
+            widget_id: "ping".to_string(),
+        })
+        .expect("emit foreign action");
+    runtime
+        .emit_overlay_action(&ltsdk::overlay::OverlayAction {
+            owner: "overlay_status".to_string(),
+            tab_id: "status".to_string(),
+            widget_id: "ping".to_string(),
+        })
+        .expect("emit owned action");
+
+    let status = runtime
+        .vm()
+        .call_function("overlay_status", "overlayStatus", Vec::new())
+        .expect("read overlay status");
+    assert_eq!(status["pings"], json!(1));
+
+    ltsdk::overlay::unregister_tab("overlay_status", "status");
     runtime.shutdown().expect("shutdown runtime");
 }
 

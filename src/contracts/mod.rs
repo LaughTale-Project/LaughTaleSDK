@@ -8,6 +8,7 @@ mod game;
 mod log;
 mod mission;
 mod moveset;
+mod overlay;
 mod payload;
 mod player;
 mod rank;
@@ -26,6 +27,7 @@ pub use mission::{
     MissionCurrent, MissionEnd, MissionEndPayload, MissionStart, MissionStartPayload,
 };
 pub use moveset::MovesetReplace;
+pub use overlay::{OverlayActionEvent, OverlayRegisterTab, OverlayUnregisterTab};
 pub use payload::PayloadRead;
 pub use player::{PlayerCharacterChanged, PlayerCharacterChangedPayload, PlayerCurrent};
 pub use rank::{
@@ -63,6 +65,9 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<RankCounterUseRequirements>()?
         .typed_callback::<RankResult>()?
         .typed_callback::<RewardsGranted>()?
+        .typed_function::<OverlayRegisterTab>()?
+        .typed_function::<OverlayUnregisterTab>()?
+        .typed_callback::<OverlayActionEvent>()?
         .typed_callback::<GameTick>()?;
     Ok(())
 }

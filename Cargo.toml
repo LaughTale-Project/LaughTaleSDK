@@ -16,5 +16,17 @@ flate2 = "1.1.4"
 zip = "6.0.0"
 rustts = { version = "0.1.0", features = ["derive"] }
 
+[target.'cfg(windows)'.dependencies]
+egui = "0.31"
+egui-d3d9 = "0.3.9"
+minhook = "0.9.0"
+shroud = { version = "0.2.2", features = ["directx9"] }
+windows_059 = { package = "windows", version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D9",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [dev-dependencies]
 tempfile = "3.23.0"
