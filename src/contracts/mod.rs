@@ -14,6 +14,7 @@ mod player;
 mod rank;
 mod rdb;
 mod rewards;
+mod skins;
 
 pub use character::{CharacterFind, CharacterList};
 pub use costume::{CostumeList, CostumeReplace};
@@ -37,6 +38,7 @@ pub use rank::{
 pub use rdb::RdbReplace;
 pub use rewards::{RewardsGranted, RewardsGrantedPayload};
 use rustts::{InMemoryHostContractRegistry, VmError};
+pub use skins::{SkinActivate, SkinList};
 
 /// Registers the first LTSDK-2.0 contract set in a `RustTS` registry.
 pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Result<(), VmError> {
@@ -68,6 +70,8 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<OverlayRegisterTab>()?
         .typed_function::<OverlayUnregisterTab>()?
         .typed_callback::<OverlayActionEvent>()?
+        .typed_function::<SkinList>()?
+        .typed_function::<SkinActivate>()?
         .typed_callback::<GameTick>()?;
     Ok(())
 }

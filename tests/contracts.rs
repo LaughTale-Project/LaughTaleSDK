@@ -102,6 +102,9 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("registerTab(tab: OverlayTab): OverlayMutationOutput"));
     assert!(sdk.contains("unregisterTab(tabId: string): OverlayMutationOutput"));
     assert!(sdk.contains("onAction(handler: HostEventHandler<\"overlay.action\">): void"));
+    assert!(sdk.contains("export const skins = {"));
+    assert!(sdk.contains("list(input: SkinListInput): SkinListOutput"));
+    assert!(sdk.contains("activate(input: SkinActivateInput): SkinActivateOutput"));
     assert!(dts.contains("declare namespace costume"));
     assert!(dts.contains("export function list(input: CostumeListInput): CostumeListOutput"));
     assert!(
@@ -128,6 +131,9 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(dts.contains("\"overlay.action\": OverlayAction"));
     assert!(dts.contains("export function registerTab(tab: OverlayTab): OverlayMutationOutput"));
     assert!(dts.contains("export function unregisterTab(tabId: string): OverlayMutationOutput"));
+    assert!(dts.contains("declare namespace skins"));
+    assert!(dts.contains("export function list(input: SkinListInput): SkinListOutput"));
+    assert!(dts.contains("export function activate(input: SkinActivateInput): SkinActivateOutput"));
 
     runtime.shutdown().expect("shutdown runtime");
 }
@@ -1328,9 +1334,66 @@ fn runtime_loads_legacy_zip_rdb_mods_as_generated_scripts() {
     assert_eq!(snapshots.len(), 1);
     assert_eq!(snapshots[0].id, "legacy_linlin_zip");
     assert_eq!(rdb::replacement_count(), 1);
+    assert!(rdb::skin_profiles().iter().any(|profile| {
+        profile.id == "linlin_zip" && profile.target_count == 1 && profile.active
+    }));
+    assert!(
+        ltsdk::overlay::snapshot().iter().any(|registered| {
+            registered.owner == "ltsdk.skins" && registered.tab.id == "skins"
+        })
+    );
     assert_zip_contains(&zip_path, ".ltsdk-generated/legacy_linlin_zip.ts");
     assert_no_cached_payload_root(temp.path(), "linlin_zip");
     assert_no_repacked_zip_cache(temp.path(), "linlin_zip.ltsdk.zip");
+    ltsdk::overlay::unregister_tab("ltsdk.skins", "skins");
+    runtime.shutdown().expect("shutdown runtime");
+}
+
+#[test]
+fn builtin_skin_panel_switches_between_competing_rdb_profiles() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    reset_rdb_for_test(temp.path());
+    let mods_root = temp.path().join("mods");
+    let target = "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t";
+    for (profile, bytes) in [
+        ("whitebeard_legacy", [1, 1, 1, 1]),
+        ("whitebeard_prime", [2, 2, 2, 2]),
+    ] {
+        let asset_dir = mods_root.join(profile).join("CharacterEditor");
+        std::fs::create_dir_all(&asset_dir).expect("create legacy profile");
+        std::fs::write(asset_dir.join(target), bytes).expect("write profile payload");
+    }
+    game::set_context(GameContext {
+        mods_root: Some(mods_root),
+        ..GameContext::default()
+    });
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    runtime
+        .load_mods_from_root(temp.path())
+        .expect("load competing profiles");
+    assert!(
+        rdb::skin_profiles()
+            .iter()
+            .any(|profile| profile.id == "whitebeard_prime" && profile.active)
+    );
+
+    runtime
+        .emit_overlay_action(&ltsdk::overlay::OverlayAction {
+            owner: "ltsdk.skins".to_string(),
+            tab_id: "skins".to_string(),
+            widget_id: "skin_0".to_string(),
+        })
+        .expect("activate first skin button");
+
+    assert!(
+        rdb::skin_profiles()
+            .iter()
+            .any(|profile| profile.id == "whitebeard_legacy" && profile.active)
+    );
+    ltsdk::overlay::unregister_tab("ltsdk.skins", "skins");
     runtime.shutdown().expect("shutdown runtime");
 }
 

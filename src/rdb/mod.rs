@@ -19,6 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::linkdata::{HostRegisterFileProviderFn, Oppw4FileProvider};
 use crate::{diagnostics, game};
+use serde::{Deserialize, Serialize};
 
 pub use address::{RdbAddressSuffix, RdbPayloadTail, parse_block_tail, parse_payload_tail};
 pub use catalog::{NameHashEntry, parse_name_hash_catalog};
@@ -60,6 +61,21 @@ pub struct RdbReplaceReport {
     pub target_hash: u32,
     pub payload_size: u64,
     pub patch_count: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, rustts::TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SkinProfile {
+    pub id: String,
+    pub label: String,
+    pub target_count: usize,
+    pub active: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkinActivationReport {
+    pub profile_id: String,
+    pub target_count: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,6 +148,7 @@ struct RdbReplacement {
 struct RdbBackend {
     game_root: Option<PathBuf>,
     replacements: BTreeMap<String, RdbReplacement>,
+    skin_profiles: BTreeMap<String, BTreeMap<String, RdbReplacement>>,
     manager: VirtualManager,
     manager_dirty: bool,
     update_batch_depth: usize,
@@ -270,10 +287,26 @@ pub fn replacement_count() -> usize {
         .unwrap_or(0)
 }
 
+pub fn skin_profiles() -> Vec<SkinProfile> {
+    BACKEND
+        .get()
+        .and_then(|registry| registry.lock().ok().map(|guard| guard.skin_profiles()))
+        .unwrap_or_default()
+}
+
+pub fn activate_skin_profile(profile_id: &str) -> Result<SkinActivationReport, String> {
+    let backend = backend();
+    let mut guard = backend
+        .lock()
+        .map_err(|_| "rdb backend lock poisoned".to_string())?;
+    guard.activate_profile(profile_id)
+}
+
 impl RdbBackend {
     fn reset(&mut self, game_root: PathBuf) {
         self.game_root = Some(game_root);
         self.replacements.clear();
+        self.skin_profiles.clear();
         self.manager = VirtualManager::default();
         self.manager_dirty = false;
         self.update_batch_depth = 0;
@@ -322,7 +355,7 @@ impl RdbBackend {
 
     fn validate_source_replacement(
         &self,
-        plugin_id: &str,
+        _plugin_id: &str,
         target: &str,
         payload_source: ReplacementSource,
     ) -> Result<RdbReplacementValidation, String> {
@@ -334,16 +367,6 @@ impl RdbBackend {
         })?;
         if payload_size == 0 {
             return Err("payload is empty".to_string());
-        }
-
-        let key = target_name.to_ascii_lowercase();
-        if let Some(existing) = self.replacements.get(&key)
-            && existing.plugin_id != plugin_id
-        {
-            return Err(format!(
-                "RDB target already owned by {}",
-                existing.plugin_id
-            ));
         }
 
         Ok(RdbReplacementValidation {
@@ -373,17 +396,21 @@ impl RdbBackend {
         }
         let is_virtual = virtual_replacement.is_some();
 
-        self.replacements.insert(
-            validation.target_name.to_ascii_lowercase(),
-            RdbReplacement {
-                plugin_id: plugin_id.to_string(),
-                target_name: validation.target_name.clone(),
-                target_hash: validation.target_hash,
-                payload_source: validation.payload_source.clone(),
-                payload_size: validation.payload_size,
-                virtual_replacement,
-            },
-        );
+        let profile_id = skin_profile_id(plugin_id, &validation.payload_source);
+        let key = validation.target_name.to_ascii_lowercase();
+        let replacement = RdbReplacement {
+            plugin_id: profile_id.clone(),
+            target_name: validation.target_name.clone(),
+            target_hash: validation.target_hash,
+            payload_source: validation.payload_source.clone(),
+            payload_size: validation.payload_size,
+            virtual_replacement,
+        };
+        self.skin_profiles
+            .entry(profile_id)
+            .or_default()
+            .insert(key.clone(), replacement.clone());
+        self.replacements.insert(key, replacement);
         self.manager_dirty = true;
         if self.update_batch_depth == 0 {
             self.rebuild_manager();
@@ -474,9 +501,74 @@ impl RdbBackend {
             .filter_map(|replacement| replacement.virtual_replacement.clone())
             .collect();
         let replacements = self.assign_virtual_offsets_like_legacy_patcher(replacements);
-        self.manager = VirtualManager::new(replacements);
-        self.handle_sources.clear();
+        self.manager.replace_replacements(replacements);
         self.manager_dirty = false;
+    }
+
+    fn skin_profiles(&self) -> Vec<SkinProfile> {
+        self.skin_profiles
+            .iter()
+            .map(|(id, replacements)| SkinProfile {
+                id: id.clone(),
+                label: skin_profile_label(id),
+                target_count: replacements.len(),
+                active: !replacements.is_empty()
+                    && replacements.iter().all(|(target, _)| {
+                        self.replacements
+                            .get(target)
+                            .is_some_and(|active| active.plugin_id == *id)
+                    }),
+            })
+            .collect()
+    }
+
+    fn activate_profile(&mut self, profile_id: &str) -> Result<SkinActivationReport, String> {
+        let selected = self
+            .skin_profiles
+            .get(profile_id)
+            .cloned()
+            .ok_or_else(|| format!("unknown skin profile: {profile_id}"))?;
+        let mut group_profiles = [profile_id.to_string()]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>();
+        let mut group_targets = selected
+            .keys()
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>();
+        loop {
+            let mut changed = false;
+            for (candidate_id, candidate) in &self.skin_profiles {
+                if group_profiles.contains(candidate_id)
+                    || !candidate
+                        .keys()
+                        .any(|target| group_targets.contains(target))
+                {
+                    continue;
+                }
+                group_profiles.insert(candidate_id.clone());
+                group_targets.extend(candidate.keys().cloned());
+                changed = true;
+            }
+            if !changed {
+                break;
+            }
+        }
+        self.replacements
+            .retain(|_, replacement| !group_profiles.contains(&replacement.plugin_id));
+        let target_count = selected.len();
+        self.replacements.extend(selected);
+        self.manager_dirty = true;
+        if self.update_batch_depth == 0 {
+            self.rebuild_manager();
+        }
+        diagnostics::info(
+            "skins",
+            format!("activated profile={profile_id} targets={target_count}"),
+        );
+        Ok(SkinActivationReport {
+            profile_id: profile_id.to_string(),
+            target_count,
+        })
     }
 
     fn finish_update_batch(&mut self) {
@@ -784,6 +876,51 @@ fn normalize_target_name(target: &str) -> Result<String, String> {
         .ok_or_else(|| "target must be valid UTF-8".to_string())
 }
 
+fn skin_profile_id(plugin_id: &str, source: &ReplacementSource) -> String {
+    if !matches!(plugin_id, "ltsdk2.rdb" | "ltsdk2.costume") {
+        return plugin_id.to_string();
+    }
+    match source {
+        ReplacementSource::File(path) => skin_profile_id_from_path(path, plugin_id),
+        ReplacementSource::Memory { label, .. } => {
+            let archive = label
+                .split_once('!')
+                .map_or(label.as_str(), |(archive, _)| archive);
+            let archive = archive.strip_prefix("zip:").unwrap_or(archive);
+            skin_profile_id_from_path(Path::new(archive), plugin_id)
+        }
+    }
+}
+
+fn skin_profile_id_from_path(source_path: &Path, fallback: &str) -> String {
+    let components = source_path
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    for root in ["mods", "discovery"] {
+        if let Some(root_index) = components
+            .iter()
+            .position(|component| component.eq_ignore_ascii_case(root))
+            && let Some(profile) = components.get(root_index + 1)
+        {
+            return Path::new(profile)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+        }
+    }
+    source_path
+        .file_stem()
+        .filter(|stem| !stem.is_empty())
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+fn skin_profile_label(id: &str) -> String {
+    id.replace(['_', '-'], " ")
+}
+
 fn find_catalog_entry(target: &str) -> Option<NameHashEntry> {
     catalog_by_lower_name()
         .get(&target.to_ascii_lowercase())
@@ -1019,6 +1156,80 @@ mod tests {
         assert_eq!(read, 4);
         assert_eq!(buffer, [9, 8, 7, 6]);
         assert_eq!(closed, 1);
+    }
+
+    #[test]
+    fn activating_skin_profile_preserves_open_handles_and_switches_new_reads() {
+        let temp = tempdir().expect("temp dir");
+        let game_root = temp.path().join("game");
+        let rdb_root = rdb_root(&game_root);
+        std::fs::create_dir_all(&rdb_root).expect("rdb root");
+        let target = "MPR_Bound_Character_MPLC046Linlin_hair_kidsalb.g1t";
+        let hash = find_catalog_entry(target).expect("catalog target").hash;
+        std::fs::write(rdb_root.join("CharacterEditor.rdb"), fake_rdb(hash)).expect("rdb fixture");
+        let first = temp.path().join("first.g1t");
+        let second = temp.path().join("second.g1t");
+        std::fs::write(&first, [1, 1, 1, 1]).expect("first payload");
+        std::fs::write(&second, [2, 2, 2, 2]).expect("second payload");
+        let mut backend = RdbBackend {
+            game_root: Some(game_root),
+            ..RdbBackend::default()
+        };
+
+        backend
+            .replace_file("whitebeard_prime", target, &first)
+            .expect("first profile");
+        backend
+            .replace_file("whitebeard_legacy", target, &second)
+            .expect("second profile");
+        let mut old_handle = 0;
+        assert_eq!(unsafe { backend.open_path(target, &mut old_handle) }, 1);
+
+        let activated = backend
+            .activate_profile("whitebeard_prime")
+            .expect("activate first profile");
+        let mut new_handle = 0;
+        assert_eq!(unsafe { backend.open_path(target, &mut new_handle) }, 1);
+        let mut old_bytes = [0; 4];
+        let mut new_bytes = [0; 4];
+        let mut old_read = 0;
+        let mut new_read = 0;
+        assert_eq!(
+            unsafe { backend.read(old_handle, old_bytes.as_mut_ptr(), 4, 0, &mut old_read) },
+            1
+        );
+        assert_eq!(
+            unsafe { backend.read(new_handle, new_bytes.as_mut_ptr(), 4, 0, &mut new_read) },
+            1
+        );
+
+        assert_eq!(activated.target_count, 1);
+        assert_eq!(old_bytes, [2, 2, 2, 2]);
+        assert_eq!(new_bytes, [1, 1, 1, 1]);
+        assert_eq!(backend.skin_profiles().len(), 2);
+        assert!(
+            backend
+                .skin_profiles()
+                .iter()
+                .any(|profile| profile.id == "whitebeard_prime" && profile.active)
+        );
+    }
+
+    #[test]
+    fn generic_rdb_replacements_are_grouped_by_mod_or_discovery_directory() {
+        let zipped = ReplacementSource::memory(
+            r"C:\game\mods\whitebeard_prime.zip!CharacterEditor\skin.g1t",
+            vec![1],
+        );
+        let cached = ReplacementSource::file(
+            r"C:\game\plugins\.ltsdk-cache\discovery\whitebeard_legacy\assets\skin.g1t".into(),
+        );
+
+        assert_eq!(skin_profile_id("ltsdk2.rdb", &zipped), "whitebeard_prime");
+        assert_eq!(
+            skin_profile_id("ltsdk2.costume", &cached),
+            "whitebeard_legacy"
+        );
     }
     fn fake_rdb(hash: u32) -> Vec<u8> {
         let mut bytes = vec![0; 0x50];

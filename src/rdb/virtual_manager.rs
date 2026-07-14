@@ -161,6 +161,20 @@ impl VirtualManager {
         }
     }
 
+    pub fn replace_replacements(&mut self, replacements: Vec<VirtualReplacement>) {
+        self.archive_replacements = index_replacements_by_archive(&replacements);
+        self.lookup = replacements
+            .iter()
+            .enumerate()
+            .map(|(index, replacement)| ReplacementLookup {
+                index,
+                file_name: replacement.file_name.to_ascii_lowercase(),
+                hash_tag: format!("0x{:08x}", replacement.hash),
+            })
+            .collect();
+        self.replacements = replacements;
+    }
+
     pub fn is_empty(&self) -> bool {
         self.replacements.is_empty()
     }

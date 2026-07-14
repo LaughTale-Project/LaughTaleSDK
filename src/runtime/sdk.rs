@@ -24,6 +24,52 @@ __ltsdkRank.createCounter = input => {
 };
 "#;
 
+pub(super) const SKIN_PANEL: &str = r#"
+import { overlay, skins } from "oppw4";
+
+const owner = "ltsdk.skins";
+let profiles = [];
+let status = "Select a profile, then reload the character or costume.";
+
+function refresh() {
+  profiles = skins.list({}).profiles;
+  const widgets = [
+    { kind: "heading", label: "Skin profiles" },
+    { kind: "text", value: status },
+    { kind: "separator" },
+  ];
+  if (profiles.length === 0) {
+    widgets.push({ kind: "text", value: "No competing RDB skin profiles discovered." });
+  }
+  profiles.slice(0, 240).forEach((profile, index) => {
+    widgets.push({
+      kind: "button",
+      id: `skin_${index}`,
+      label: `${profile.active ? "Active" : "Load"}: ${profile.label} (${profile.targetCount})`,
+    });
+  });
+  overlay.registerTab({
+    owner,
+    tab: { id: "skins", title: "Skins", widgets },
+  });
+}
+
+overlay.onAction(action => {
+  if (action.owner !== owner || action.tabId !== "skins" || !action.widgetId.startsWith("skin_")) {
+    return;
+  }
+  const profile = profiles[Number(action.widgetId.slice(5))];
+  if (!profile) return;
+  const result = skins.activate({ profileId: profile.id });
+  status = result.accepted
+    ? `Loaded ${profile.label}. Reload the character or costume to refresh assets already in use.`
+    : `Failed to load ${profile.label}: ${result.reason ?? "unknown error"}`;
+  refresh();
+});
+
+refresh();
+"#;
+
 pub(super) fn overlay_prelude(mod_id: &str) -> String {
     let owner = serde_json::to_string(mod_id).expect("mod id is serializable");
     format!(

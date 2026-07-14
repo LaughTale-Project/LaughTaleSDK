@@ -128,7 +128,7 @@ impl LtsdkRuntime {
         &self,
         discovered: DiscoveryOutput,
     ) -> Result<Vec<ScriptSnapshot>, ModLoadError> {
-        let _rdb_batch = crate::rdb::begin_update_batch();
+        let rdb_batch = crate::rdb::begin_update_batch();
         let previous_context = game::context();
         let mut loading_context = previous_context.clone();
         loading_context
@@ -178,6 +178,10 @@ impl LtsdkRuntime {
                     );
                 }
             }
+        }
+        drop(rdb_batch);
+        if let Err(error) = self.load_builtin_skin_panel() {
+            diagnostics::error("runtime", format!("skin panel load failed error={error}"));
         }
         self.log_stats_summary("runtime", "load_mods_from_root");
         Ok(snapshots)
@@ -235,6 +239,24 @@ impl LtsdkRuntime {
         self.vm.unload_script(script_id.to_string())?;
         diagnostics::info("runtime", format!("demounted idle script id={script_id}"));
         Ok(true)
+    }
+
+    fn load_builtin_skin_panel(&self) -> Result<(), VmError> {
+        const SCRIPT_ID: &str = "ltsdk_builtin_skins";
+        let snapshot = self.vm.runtime_snapshot()?;
+        if snapshot
+            .scripts
+            .iter()
+            .any(|script| script.script_id == SCRIPT_ID)
+        {
+            self.vm.unload_script(SCRIPT_ID.to_string())?;
+        }
+        self.vm.load_script_with_policy(
+            SCRIPT_ID,
+            sdk::SKIN_PANEL,
+            ScriptRetentionPolicy::KeepMounted,
+        )?;
+        Ok(())
     }
     pub fn write_sdk_files(&self, output_dir: impl AsRef<Path>) -> Result<(), VmError> {
         let output_dir = output_dir.as_ref();
