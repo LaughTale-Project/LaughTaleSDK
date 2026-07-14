@@ -216,6 +216,10 @@ pub fn configure_debug(enabled: bool) {
     }
 }
 
+pub fn enable_debug() {
+    configure_debug(true);
+}
+
 pub fn start_backend() {
     backend::start();
 }
@@ -303,5 +307,19 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("unknown overlay widget kind"));
+    }
+
+    #[test]
+    fn enabling_builtin_debug_exposes_the_status_tab() {
+        enable_debug();
+        update_debug_tab(1, "ready");
+
+        assert!(
+            snapshot()
+                .iter()
+                .any(|tab| tab.owner == DEBUG_OWNER && tab.tab.id == DEBUG_TAB_ID)
+        );
+
+        configure_debug(false);
     }
 }

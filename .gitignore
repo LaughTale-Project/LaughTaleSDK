@@ -3,6 +3,7 @@
 /generated/
 /dist/
 /dist-release/
+/release/
 /.ltsdk-cache/
 /ltsdk2.log
 /sdk.dll

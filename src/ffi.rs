@@ -174,7 +174,7 @@ pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit)
     set_game_context(init, mod_root.clone());
     initialize_linkdata(init);
     initialize_rdb(init);
-    crate::overlay::configure_debug(init.debug_enabled != 0);
+    crate::overlay::enable_debug();
     crate::result::install_hook();
     crate::rewards::install_hook();
     crate::active_character::start();
