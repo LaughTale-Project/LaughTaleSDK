@@ -24,6 +24,12 @@ __ltsdkRank.createCounter = input => {
 };
 "#;
 
+pub(super) const FX_PRELUDE: &str = r#"
+import { fx as __ltsdkFx } from "oppw4";
+const __ltsdkAddEffect = __ltsdkFx.add;
+__ltsdkFx.add = (name, config) => __ltsdkAddEffect([name, config]);
+"#;
+
 pub(super) fn overlay_prelude(mod_id: &str) -> String {
     let owner = serde_json::to_string(mod_id).expect("mod id is serializable");
     format!(
@@ -63,6 +69,12 @@ pub(super) fn enhance_generated_sdk(output_dir: &Path) -> Result<(), VmError> {
         "  export function unregisterTab(tabId: string): OverlayMutationOutput;",
         "overlay.unregisterTab declaration",
     )?;
+    let declarations = replace_required(
+        declarations,
+        "  export function add(input: FxAddInput): FxAddOutput;",
+        "  export function add(name: string, config: FxEffectInput): FxAddOutput;",
+        "fx.add declaration",
+    )?;
     fs::write(declarations_path, declarations)?;
 
     let sdk = replace_required(
@@ -82,6 +94,12 @@ pub(super) fn enhance_generated_sdk(output_dir: &Path) -> Result<(), VmError> {
         "  unregisterTab(input: OverlayUnregisterTabInput): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.unregisterTab\", input);\n  },",
         "  unregisterTab(tabId: string): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.unregisterTab\", { owner: \"__generated_sdk__\", tabId });\n  },",
         "overlay.unregisterTab SDK wrapper",
+    )?;
+    let sdk = replace_required(
+        sdk,
+        "  add(input: FxAddInput): FxAddOutput {\n    return __hostCall<FxAddOutput>(\"fx.add\", input);\n  },",
+        "  add(name: string, config: FxEffectInput): FxAddOutput {\n    return __hostCall<FxAddOutput>(\"fx.add\", [name, config]);\n  },",
+        "fx.add SDK wrapper",
     )?;
     let sdk = replace_required(
         sdk,

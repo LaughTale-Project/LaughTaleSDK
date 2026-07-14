@@ -26,12 +26,18 @@ pub struct OverlayTab {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, rustts::TsSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlayWidget {
-    /// `heading`, `text`, `keyValue`, `separator`, `progress` or `button`.
+    /// `heading`, `text`, `keyValue`, `separator`, `progress`, `button`, `number`,
+    /// `slider` or `checkbox`.
     pub kind: String,
     pub id: Option<String>,
     pub label: Option<String>,
     pub value: Option<String>,
     pub progress: Option<f32>,
+    pub number_value: Option<f64>,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub step: Option<f64>,
+    pub checked: Option<bool>,
 }
 
 impl OverlayWidget {
@@ -42,6 +48,11 @@ impl OverlayWidget {
             label: Some(label.into()),
             value: Some(value.into()),
             progress: None,
+            number_value: None,
+            min: None,
+            max: None,
+            step: None,
+            checked: None,
         }
     }
 
@@ -52,16 +63,23 @@ impl OverlayWidget {
             label: Some(label.into()),
             value: None,
             progress: None,
+            number_value: None,
+            min: None,
+            max: None,
+            step: None,
+            checked: None,
         }
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, rustts::TsSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, rustts::TsSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlayAction {
     pub owner: String,
     pub tab_id: String,
     pub widget_id: String,
+    pub number_value: Option<f64>,
+    pub checked: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -226,7 +244,8 @@ pub fn start_backend() {
 
 fn validate_widget(widget: &OverlayWidget) -> Result<(), String> {
     match widget.kind.as_str() {
-        "heading" | "text" | "keyValue" | "separator" | "progress" | "button" => {}
+        "heading" | "text" | "keyValue" | "separator" | "progress" | "button" | "number"
+        | "slider" | "checkbox" => {}
         other => return Err(format!("unknown overlay widget kind: {other}")),
     }
     for (value, label) in [
@@ -238,13 +257,39 @@ fn validate_widget(widget: &OverlayWidget) -> Result<(), String> {
             validate_text(value, label)?;
         }
     }
-    if widget.kind == "button" {
-        validate_id(widget.id.as_deref().unwrap_or_default(), "button id")?;
+    if matches!(
+        widget.kind.as_str(),
+        "button" | "number" | "slider" | "checkbox"
+    ) {
+        validate_id(
+            widget.id.as_deref().unwrap_or_default(),
+            "interactive widget id",
+        )?;
     }
     if let Some(progress) = widget.progress
         && (!progress.is_finite() || !(0.0..=1.0).contains(&progress))
     {
         return Err("progress must be finite and between 0 and 1".to_string());
+    }
+    for (value, label) in [
+        (widget.number_value, "number value"),
+        (widget.min, "minimum"),
+        (widget.max, "maximum"),
+        (widget.step, "step"),
+    ] {
+        if value.is_some_and(|value| !value.is_finite()) {
+            return Err(format!("{label} must be finite"));
+        }
+    }
+    if widget.step.is_some_and(|step| step <= 0.0) {
+        return Err("step must be greater than zero".to_string());
+    }
+    if widget.kind == "slider" {
+        let min = widget.min.ok_or("slider minimum is required")?;
+        let max = widget.max.ok_or("slider maximum is required")?;
+        if min > max {
+            return Err("slider minimum must not exceed maximum".to_string());
+        }
     }
     Ok(())
 }
@@ -302,6 +347,11 @@ mod tests {
                     label: None,
                     value: None,
                     progress: None,
+                    number_value: None,
+                    min: None,
+                    max: None,
+                    step: None,
+                    checked: None,
                 }],
             },
         )
@@ -321,5 +371,55 @@ mod tests {
         );
 
         configure_debug(false);
+    }
+
+    #[test]
+    fn interactive_controls_validate_and_preserve_action_values() {
+        let owner = "fx-settings";
+        let tab_id = "fx";
+        register_tab(
+            owner.to_string(),
+            OverlayTab {
+                id: tab_id.to_string(),
+                title: "FX".to_string(),
+                widgets: vec![
+                    OverlayWidget {
+                        kind: "number".to_string(),
+                        id: Some("effect_id".to_string()),
+                        label: Some("Effect ID".to_string()),
+                        value: None,
+                        progress: None,
+                        number_value: Some(2830.0),
+                        min: Some(0.0),
+                        max: Some(u32::MAX as f64),
+                        step: Some(1.0),
+                        checked: None,
+                    },
+                    OverlayWidget {
+                        kind: "checkbox".to_string(),
+                        id: Some("force".to_string()),
+                        label: Some("Force".to_string()),
+                        value: None,
+                        progress: None,
+                        number_value: None,
+                        min: None,
+                        max: None,
+                        step: None,
+                        checked: Some(true),
+                    },
+                ],
+            },
+        )
+        .expect("register interactive tab");
+        queue_action(OverlayAction {
+            owner: owner.to_string(),
+            tab_id: tab_id.to_string(),
+            widget_id: "effect_id".to_string(),
+            number_value: Some(42.0),
+            checked: None,
+        });
+
+        assert_eq!(drain_actions()[0].number_value, Some(42.0));
+        unregister_tab(owner, tab_id);
     }
 }

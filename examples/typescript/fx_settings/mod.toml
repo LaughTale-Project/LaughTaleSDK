@@ -1,0 +1,4 @@
+id = "fx_settings"
+name = "FX Settings"
+version = "0.1.0"
+entry = "main.ts"

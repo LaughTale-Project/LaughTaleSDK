@@ -496,6 +496,9 @@ fn render_tab(ui: &mut egui::Ui, registered: &RegisteredTab) {
                 );
             }
             "button" => render_button(ui, registered, widget),
+            "number" => render_number(ui, registered, widget),
+            "slider" => render_slider(ui, registered, widget),
+            "checkbox" => render_checkbox(ui, registered, widget),
             _ => {}
         }
     }
@@ -510,8 +513,67 @@ fn render_button(ui: &mut egui::Ui, registered: &RegisteredTab, widget: &Overlay
             owner: registered.owner.clone(),
             tab_id: registered.tab.id.clone(),
             widget_id: widget.id.clone().unwrap_or_default(),
+            number_value: None,
+            checked: None,
         });
     }
+}
+
+fn render_number(ui: &mut egui::Ui, registered: &RegisteredTab, widget: &OverlayWidget) {
+    let mut value = widget.number_value.unwrap_or_default();
+    let response = ui.horizontal(|ui| {
+        ui.label(widget.label.as_deref().unwrap_or_default());
+        let mut input = egui::DragValue::new(&mut value);
+        if let Some(step) = widget.step {
+            input = input.speed(step);
+        }
+        if let (Some(min), Some(max)) = (widget.min, widget.max) {
+            input = input.range(min..=max);
+        }
+        ui.add(input)
+    });
+    if response.inner.changed() {
+        queue_control_action(registered, widget, Some(value), None);
+    }
+}
+
+fn render_slider(ui: &mut egui::Ui, registered: &RegisteredTab, widget: &OverlayWidget) {
+    let mut value = widget.number_value.unwrap_or_default();
+    let min = widget.min.unwrap_or_default();
+    let max = widget.max.unwrap_or(min);
+    let mut slider =
+        egui::Slider::new(&mut value, min..=max).text(widget.label.as_deref().unwrap_or_default());
+    if let Some(step) = widget.step {
+        slider = slider.step_by(step);
+    }
+    if ui.add(slider).changed() {
+        queue_control_action(registered, widget, Some(value), None);
+    }
+}
+
+fn render_checkbox(ui: &mut egui::Ui, registered: &RegisteredTab, widget: &OverlayWidget) {
+    let mut checked = widget.checked.unwrap_or_default();
+    if ui
+        .checkbox(&mut checked, widget.label.as_deref().unwrap_or_default())
+        .changed()
+    {
+        queue_control_action(registered, widget, None, Some(checked));
+    }
+}
+
+fn queue_control_action(
+    registered: &RegisteredTab,
+    widget: &OverlayWidget,
+    number_value: Option<f64>,
+    checked: Option<bool>,
+) {
+    overlay::queue_action(OverlayAction {
+        owner: registered.owner.clone(),
+        tab_id: registered.tab.id.clone(),
+        widget_id: widget.id.clone().unwrap_or_default(),
+        number_value,
+        checked,
+    });
 }
 
 #[cfg(test)]

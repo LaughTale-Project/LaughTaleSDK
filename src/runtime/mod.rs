@@ -312,8 +312,9 @@ impl LtsdkRuntime {
 
 fn with_mod_prelude(source: &str, mod_id: &str) -> String {
     format!(
-        "{}\n{}\n{source}",
+        "{}\n{}\n{}\n{source}",
         sdk::RANK_PRELUDE,
+        sdk::FX_PRELUDE,
         sdk::overlay_prelude(mod_id)
     )
 }

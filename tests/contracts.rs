@@ -71,7 +71,7 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("type FxClearOutput = { accepted: boolean; name: string; installed?: boolean | null; reason?: string | null; };"));
     assert!(sdk.contains("type FxSetAuraInput = { effectId: number; target?: string | null;"));
     assert!(sdk.contains("export const fx = {"));
-    assert!(sdk.contains("add(input: FxAddInput): FxAddOutput"));
+    assert!(sdk.contains("add(name: string, config: FxEffectInput): FxAddOutput"));
     assert!(sdk.contains("clear(input: string): FxClearOutput"));
     assert!(sdk.contains("setAura(input: FxSetAuraInput): FxSetAuraOutput"));
     assert!(sdk.contains("disableAura(input: FxDisableAuraInput): FxDisableAuraOutput"));
@@ -99,6 +99,8 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("export const rewards = {"));
     assert!(sdk.contains("onGranted(handler: HostEventHandler<\"rewards.granted\">): void"));
     assert!(sdk.contains("export const overlay = {"));
+    assert!(sdk.contains("numberValue?: number | null"));
+    assert!(sdk.contains("checked?: boolean | null"));
     assert!(sdk.contains("registerTab(tab: OverlayTab): OverlayMutationOutput"));
     assert!(sdk.contains("unregisterTab(tabId: string): OverlayMutationOutput"));
     assert!(sdk.contains("onAction(handler: HostEventHandler<\"overlay.action\">): void"));
@@ -108,7 +110,7 @@ fn generated_sdk_exposes_ltsdk_contracts() {
         dts.contains("export function replace(input: CostumeReplaceInput): CostumeReplaceOutput")
     );
     assert!(dts.contains("declare namespace fx"));
-    assert!(dts.contains("export function add(input: FxAddInput): FxAddOutput"));
+    assert!(dts.contains("export function add(name: string, config: FxEffectInput): FxAddOutput"));
     assert!(dts.contains("export function clear(input: string): FxClearOutput"));
     assert!(dts.contains("export function setAura(input: FxSetAuraInput): FxSetAuraOutput"));
     assert!(
@@ -158,6 +160,8 @@ fn typescript_overlay_tabs_are_namespaced_and_actions_are_filtered_by_mod() {
             owner: "another_mod".to_string(),
             tab_id: "status".to_string(),
             widget_id: "ping".to_string(),
+            number_value: None,
+            checked: None,
         })
         .expect("emit foreign action");
     runtime
@@ -165,6 +169,8 @@ fn typescript_overlay_tabs_are_namespaced_and_actions_are_filtered_by_mod() {
             owner: "overlay_status".to_string(),
             tab_id: "status".to_string(),
             widget_id: "ping".to_string(),
+            number_value: None,
+            checked: None,
         })
         .expect("emit owned action");
 
@@ -175,6 +181,85 @@ fn typescript_overlay_tabs_are_namespaced_and_actions_are_filtered_by_mod() {
     assert_eq!(status["pings"], json!(1));
 
     ltsdk::overlay::unregister_tab("overlay_status", "status");
+    runtime.shutdown().expect("shutdown runtime");
+}
+
+#[test]
+fn fx_settings_mod_applies_live_effect_configuration_from_overlay_controls() {
+    let _guard = test_lock();
+    fx::reset_for_test();
+    game::set_context(GameContext::default());
+    let temp = tempdir().expect("create temp dir");
+    let mod_dir = temp.path().join("mods").join("fx_settings");
+    let example_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join("typescript")
+        .join("fx_settings");
+    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    std::fs::copy(example_dir.join("mod.toml"), mod_dir.join("mod.toml")).expect("copy manifest");
+    std::fs::copy(example_dir.join("main.ts"), mod_dir.join("main.ts")).expect("copy entry");
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    runtime
+        .load_mod_dir(&mod_dir)
+        .expect("load FX settings mod");
+    let tab = ltsdk::overlay::snapshot()
+        .into_iter()
+        .find(|registered| registered.owner == "fx_settings" && registered.tab.id == "fx")
+        .expect("FX settings tab");
+    assert!(
+        tab.tab
+            .widgets
+            .iter()
+            .any(|widget| widget.kind == "number" && widget.id.as_deref() == Some("effect_id"))
+    );
+    assert!(
+        tab.tab
+            .widgets
+            .iter()
+            .any(|widget| widget.kind == "checkbox" && widget.id.as_deref() == Some("force"))
+    );
+
+    for (widget_id, number_value, checked) in [
+        ("effect_id", Some(2911.0), None),
+        ("speed", Some(1.25), None),
+        ("loop_start", Some(0.2), None),
+        ("loop_end", Some(2.4), None),
+        ("force", None, Some(false)),
+        ("apply", None, None),
+    ] {
+        runtime
+            .emit_overlay_action(&ltsdk::overlay::OverlayAction {
+                owner: "fx_settings".to_string(),
+                tab_id: "fx".to_string(),
+                widget_id: widget_id.to_string(),
+                number_value,
+                checked,
+            })
+            .expect("emit FX settings action");
+    }
+
+    let plan = fx::current_plan().expect("active debug effect");
+    assert!(plan.enabled);
+    assert_eq!(plan.effect_id, 2911);
+    assert!(!plan.force_effect_id);
+    assert_eq!(plan.animation_speed, 1.25);
+    assert_eq!(plan.loop_start, 0.2);
+    assert_eq!(plan.loop_end, 2.4);
+
+    runtime
+        .emit_overlay_action(&ltsdk::overlay::OverlayAction {
+            owner: "fx_settings".to_string(),
+            tab_id: "fx".to_string(),
+            widget_id: "clear".to_string(),
+            number_value: None,
+            checked: None,
+        })
+        .expect("clear debug effect");
+    assert!(!fx::current_plan().expect("disabled debug effect").enabled);
+
+    ltsdk::overlay::unregister_tab("fx_settings", "fx");
     runtime.shutdown().expect("shutdown runtime");
 }
 
