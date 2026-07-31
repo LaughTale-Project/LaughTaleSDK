@@ -37,6 +37,55 @@ pub(crate) fn scan(pattern: &[u8], mask: &[u8]) -> Option<usize> {
     (address != 0).then_some(address)
 }
 
+/// Finds a host-reported signature and verifies its bytes again immediately before patching.
+///
+/// A game update, an injected overlay, or a concurrent patch can otherwise make a successful
+/// scan unsafe to trust. Callers must treat an error as "feature unavailable" and leave the
+/// original code untouched.
+pub(crate) fn scan_verified(label: &str, pattern: &[u8], mask: &[u8]) -> Result<usize, String> {
+    if pattern.is_empty() {
+        return Err(format!("{label} signature is empty"));
+    }
+    if pattern.len() != mask.len() {
+        return Err(format!(
+            "{label} signature length mismatch pattern={} mask={}",
+            pattern.len(),
+            mask.len()
+        ));
+    }
+
+    let address = scan(pattern, mask).ok_or_else(|| format!("{label} signature not found"))?;
+    let mut actual = vec![0_u8; pattern.len()];
+    read(address, &mut actual)
+        .map_err(|error| format!("{label} signature verification failed: {error}"))?;
+    if !matches_signature(&actual, pattern, mask) {
+        return Err(format!(
+            "{label} signature changed before patch address=0x{address:x} expected={} got={}",
+            hex(pattern),
+            hex(&actual)
+        ));
+    }
+    Ok(address)
+}
+
+fn matches_signature(actual: &[u8], pattern: &[u8], mask: &[u8]) -> bool {
+    actual.len() == pattern.len()
+        && pattern.len() == mask.len()
+        && actual
+            .iter()
+            .zip(pattern)
+            .zip(mask)
+            .all(|((actual, expected), mask)| *mask == 0 || actual == expected)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 pub(crate) fn read(address: usize, out: &mut [u8]) -> Result<(), String> {
     let context = game::context();
     let read = context
@@ -146,4 +195,23 @@ fn candidate_addresses(center: usize, distance: usize) -> [usize; 2] {
 #[cfg(windows)]
 fn align_down(value: usize, alignment: usize) -> usize {
     value & !(alignment - 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matches_signature;
+
+    #[test]
+    fn signature_matching_honors_wildcards_and_rejects_mismatches() {
+        assert!(matches_signature(
+            &[0x48, 0x99, 0x90],
+            &[0x48, 0x00, 0x90],
+            &[1, 0, 1]
+        ));
+        assert!(!matches_signature(
+            &[0x48, 0x99, 0x91],
+            &[0x48, 0x00, 0x90],
+            &[1, 0, 1]
+        ));
+    }
 }

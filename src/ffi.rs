@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub const LTSDK_LOADER_SDK_ABI_VERSION: u32 = 1;
+pub const LTSDK_LOADER_SDK_ABI_VERSION: u32 = 2;
 pub const LTSDK_OK: i32 = 0;
 pub const LTSDK_ERR_NULL: i32 = -1;
 pub const LTSDK_ERR_ABI: i32 = -2;
@@ -69,6 +69,10 @@ pub struct Oppw4ActiveCharacter {
 #[derive(Clone, Copy)]
 pub struct LoaderSdkInit {
     pub version: u32,
+    /// Size in bytes of the structure supplied by the loader.
+    ///
+    /// This lets newer DLLs reject an older/truncated ABI before reading optional fields.
+    pub struct_size: u32,
     pub host_context: *mut c_void,
     pub debug_enabled: u32,
     pub game_root_utf8: *const c_char,
@@ -88,6 +92,7 @@ impl Default for LoaderSdkInit {
     fn default() -> Self {
         Self {
             version: LTSDK_LOADER_SDK_ABI_VERSION,
+            struct_size: std::mem::size_of::<Self>() as u32,
             host_context: std::ptr::null_mut(),
             debug_enabled: 0,
             game_root_utf8: std::ptr::null(),
@@ -130,21 +135,19 @@ struct LoaderLogSink {
 ///
 /// `init` must point to a valid [`LoaderSdkInit`] for the duration of this call.
 pub unsafe extern "system" fn ltsdk_core_initialize(init: *const LoaderSdkInit) -> i32 {
-    let Some(init) = (unsafe { init.as_ref() }) else {
-        return LTSDK_ERR_NULL;
+    let init = match unsafe { checked_init(init) } {
+        Ok(init) => init,
+        Err(code) => return code,
     };
-    if init.version != LTSDK_LOADER_SDK_ABI_VERSION {
-        return LTSDK_ERR_ABI;
-    }
 
-    let cache_dir = cache_dir_from_init(init);
-    init_file_log(init);
+    let cache_dir = cache_dir_from_init(&init);
+    init_file_log(&init);
     diagnostics::info("ffi", "ltsdk_core_initialize entered");
     let mod_root = string_from_c(init.plugin_root_utf8).map(PathBuf::from);
-    set_game_context(init, mod_root.clone());
+    set_game_context(&init, mod_root.clone());
     match initialize_ltsdk_runtime(cache_dir, mod_root.as_deref()) {
         Ok(()) => {
-            log_to_loader(init, "LTSDK-2.0 initialized");
+            log_to_loader(&init, "LTSDK-2.0 initialized");
             LTSDK_OK
         }
         Err(code) => code,
@@ -158,22 +161,20 @@ pub unsafe extern "system" fn ltsdk_core_initialize(init: *const LoaderSdkInit) 
 ///
 /// `init` must point to a valid [`LoaderSdkInit`] for the duration of this call.
 pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit) -> i32 {
-    let Some(init) = (unsafe { init.as_ref() }) else {
-        return LTSDK_ERR_NULL;
+    let init = match unsafe { checked_init(init) } {
+        Ok(init) => init,
+        Err(code) => return code,
     };
-    if init.version != LTSDK_LOADER_SDK_ABI_VERSION {
-        return LTSDK_ERR_ABI;
-    }
 
-    let cache_dir = cache_dir_from_init(init);
-    init_file_log(init);
+    let cache_dir = cache_dir_from_init(&init);
+    init_file_log(&init);
     diagnostics::info("ffi", "ltsdk_oppw4_initialize entered");
     let mod_root = string_from_c(init.game_root_utf8)
         .map(PathBuf::from)
         .map(|game_root| game_root.join("mods"));
-    set_game_context(init, mod_root.clone());
-    initialize_linkdata(init);
-    initialize_rdb(init);
+    set_game_context(&init, mod_root.clone());
+    initialize_linkdata(&init);
+    initialize_rdb(&init);
     crate::overlay::enable_debug();
     crate::result::install_hook();
     crate::rewards::install_hook();
@@ -187,7 +188,7 @@ pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit)
     match start_oppw4_runtime_boot(cache_dir, mod_root, log_sink) {
         Ok(()) => {
             diagnostics::info("ffi", "ltsdk_oppw4_initialize scheduled runtime boot");
-            log_to_loader(init, "LTSDK-2.0 OPPW4 runtime boot scheduled");
+            log_to_loader(&init, "LTSDK-2.0 OPPW4 runtime boot scheduled");
             LTSDK_OK
         }
         Err(code) => code,
@@ -202,6 +203,27 @@ pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit)
 /// `init` must point to a valid [`LoaderSdkInit`] for the duration of this call.
 pub unsafe extern "system" fn oppw4_sdk_core_initialize(init: *const LoaderSdkInit) -> i32 {
     unsafe { ltsdk_oppw4_initialize(init) }
+}
+
+/// Validates the ABI header before turning an untrusted FFI pointer into a Rust reference.
+///
+/// # Safety
+///
+/// `init` must point to at least the `version` and `struct_size` header fields. When the header
+/// declares the current structure size, it must point to a valid [`LoaderSdkInit`].
+unsafe fn checked_init(init: *const LoaderSdkInit) -> Result<LoaderSdkInit, i32> {
+    if init.is_null() {
+        return Err(LTSDK_ERR_NULL);
+    }
+    let version = unsafe { std::ptr::addr_of!((*init).version).read_unaligned() };
+    if version != LTSDK_LOADER_SDK_ABI_VERSION {
+        return Err(LTSDK_ERR_ABI);
+    }
+    let struct_size = unsafe { std::ptr::addr_of!((*init).struct_size).read_unaligned() };
+    if (struct_size as usize) < std::mem::size_of::<LoaderSdkInit>() {
+        return Err(LTSDK_ERR_ABI);
+    }
+    Ok(unsafe { init.read() })
 }
 fn set_game_context(init: &LoaderSdkInit, mod_root: Option<PathBuf>) {
     let game_root = string_from_c(init.game_root_utf8).map(PathBuf::from);
@@ -825,10 +847,29 @@ mod tests {
         let init = LoaderSdkInit::default();
 
         assert_eq!(init.version, LTSDK_LOADER_SDK_ABI_VERSION);
+        assert_eq!(
+            init.struct_size as usize,
+            std::mem::size_of::<LoaderSdkInit>()
+        );
         assert!(init.game_root_utf8.is_null());
         assert!(init.plugin_root_utf8.is_null());
         assert!(init.session_stamp_utf8.is_null());
         assert!(init.log.is_none());
+    }
+
+    #[test]
+    fn init_rejects_an_incompatible_abi_header() {
+        let init = LoaderSdkInit {
+            struct_size: (std::mem::size_of::<LoaderSdkInit>() - 1) as u32,
+            ..LoaderSdkInit::default()
+        };
+
+        assert_eq!(unsafe { ltsdk_core_initialize(&init) }, LTSDK_ERR_ABI);
+        let init = LoaderSdkInit {
+            version: LTSDK_LOADER_SDK_ABI_VERSION - 1,
+            ..LoaderSdkInit::default()
+        };
+        assert_eq!(unsafe { ltsdk_core_initialize(&init) }, LTSDK_ERR_ABI);
     }
 
     #[test]

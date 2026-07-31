@@ -165,8 +165,7 @@ mod hook {
         if guard.is_some() {
             return Ok(());
         }
-        let site = memory::scan(PATTERN, MASK)
-            .ok_or_else(|| "result state signature not found".to_string())?;
+        let site = memory::scan_verified("result state", PATTERN, MASK)?;
         let mut arena = CaveArena::new(site)?;
         let hook = unsafe {
             InlineHook::install(

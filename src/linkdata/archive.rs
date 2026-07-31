@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, HashMap};
-use std::io::Read;
-
 use flate2::read::ZlibDecoder;
+use std::collections::{BTreeMap, HashMap};
+
+use crate::limits::{MAX_LINKDATA_ARCHIVE_BYTES, read_to_end_limited};
 
 pub const LINKDATA_MAGIC: u32 = 0x0007_7df9;
 const LINKDATA_TABLE_OFFSET: usize = 0x10;
@@ -61,6 +61,12 @@ pub struct LinkDataArchive {
 impl LinkDataArchive {
     pub fn parse(bytes: impl Into<Vec<u8>>) -> Result<Self, LinkDataError> {
         let bytes = bytes.into();
+        if bytes.len() > MAX_LINKDATA_ARCHIVE_BYTES {
+            return Err(LinkDataError::ResourceLimitExceeded {
+                operation: "parse",
+                size: bytes.len(),
+            });
+        }
         let entries = parse_entries(&bytes)?;
         let entry_indexes = entries
             .iter()
@@ -85,6 +91,12 @@ impl LinkDataArchive {
             write_entry_record(&mut output, entry, payload.len());
             output.extend_from_slice(&payload);
         }
+        if output.len() > MAX_LINKDATA_ARCHIVE_BYTES {
+            return Err(LinkDataError::ResourceLimitExceeded {
+                operation: "rebuild",
+                size: output.len(),
+            });
+        }
         Ok(output)
     }
 
@@ -104,11 +116,26 @@ impl LinkDataArchive {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkDataError {
     InvalidHeader,
-    TruncatedTable { entry: usize },
-    OutOfBounds { entry: u32 },
-    TruncatedChunk { entry: u32 },
-    InflateFailed { entry: u32, message: String },
-    ReadOutOfBounds { offset: usize },
+    TruncatedTable {
+        entry: usize,
+    },
+    OutOfBounds {
+        entry: u32,
+    },
+    TruncatedChunk {
+        entry: u32,
+    },
+    InflateFailed {
+        entry: u32,
+        message: String,
+    },
+    ReadOutOfBounds {
+        offset: usize,
+    },
+    ResourceLimitExceeded {
+        operation: &'static str,
+        size: usize,
+    },
 }
 
 impl std::fmt::Display for LinkDataError {
@@ -133,6 +160,11 @@ impl std::fmt::Display for LinkDataError {
             Self::ReadOutOfBounds { offset } => {
                 write!(formatter, "LINKDATA read out of bounds at 0x{offset:x}")
             }
+            Self::ResourceLimitExceeded { operation, size } => write!(
+                formatter,
+                "LINKDATA {operation} exceeds {} bytes: {size}",
+                MAX_LINKDATA_ARCHIVE_BYTES
+            ),
         }
     }
 }
@@ -216,12 +248,13 @@ fn inflate_chunk(
             entry: entry.id.get(),
         })?;
     let mut decoder = ZlibDecoder::new(chunk);
-    decoder
-        .read_to_end(output)
+    let remaining = MAX_LINKDATA_ARCHIVE_BYTES.saturating_sub(output.len()) as u64;
+    let inflated = read_to_end_limited(&mut decoder, remaining, "LINKDATA inflated chunk")
         .map_err(|error| LinkDataError::InflateFailed {
             entry: entry.id.get(),
             message: error.to_string(),
         })?;
+    output.extend_from_slice(&inflated);
     Ok(end)
 }
 

@@ -1,4 +1,5 @@
 use crate::data::find_character;
+use crate::limits::validate_mod_payload_size;
 use crate::linkdata::LinkDataFile;
 use crate::{diagnostics, game, linkdata};
 use rustts::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
@@ -90,6 +91,38 @@ impl HostFunction for MovesetReplace {
                 });
             }
         };
+        let payload_size = match std::fs::metadata(&payload_path) {
+            Ok(metadata) => metadata.len(),
+            Err(error) => {
+                return Ok(MovesetReplaceOutput {
+                    accepted: false,
+                    character_id: character.id,
+                    payload: input.payload,
+                    linkdata_file: Some(moveset.linkdata_file),
+                    entry: Some(moveset.entry),
+                    payload_size: None,
+                    patch_count: None,
+                    reason: Some(format!(
+                        "failed to read payload metadata {}: {error}",
+                        payload_path.display()
+                    )),
+                });
+            }
+        };
+        if let Err(reason) =
+            validate_mod_payload_size(payload_size, &payload_path.display().to_string())
+        {
+            return Ok(MovesetReplaceOutput {
+                accepted: false,
+                character_id: character.id,
+                payload: input.payload,
+                linkdata_file: Some(moveset.linkdata_file),
+                entry: Some(moveset.entry),
+                payload_size: Some(payload_size),
+                patch_count: None,
+                reason: Some(reason),
+            });
+        }
         let payload_bytes = match std::fs::read(&payload_path) {
             Ok(bytes) => bytes,
             Err(error) => {

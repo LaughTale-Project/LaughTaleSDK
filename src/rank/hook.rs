@@ -74,16 +74,18 @@ fn install_windows_hooks() -> Result<(), RankCounterError> {
         return Ok(());
     }
 
-    let count_site = memory::scan(COUNT_RANK_PATTERN, RANK_MASK).ok_or(
-        RankCounterError::HookSignatureNotFound {
-            kind: RankCounterKind::Count,
-        },
-    )?;
-    let time_site = memory::scan(TIME_RANK_PATTERN, RANK_MASK).ok_or(
-        RankCounterError::HookSignatureNotFound {
-            kind: RankCounterKind::Time,
-        },
-    )?;
+    let count_site =
+        memory::scan_verified("count rank", COUNT_RANK_PATTERN, RANK_MASK).map_err(|_| {
+            RankCounterError::HookSignatureNotFound {
+                kind: RankCounterKind::Count,
+            }
+        })?;
+    let time_site =
+        memory::scan_verified("time rank", TIME_RANK_PATTERN, RANK_MASK).map_err(|_| {
+            RankCounterError::HookSignatureNotFound {
+                kind: RankCounterKind::Time,
+            }
+        })?;
 
     let count = unsafe { build_hook(count_site, count_rank_detour as *const () as usize) }
         .map_err(|details| RankCounterError::HookInstallationFailed {

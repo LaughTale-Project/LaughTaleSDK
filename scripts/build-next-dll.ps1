@@ -51,6 +51,12 @@ try {
     }
 
     if (-not $SkipTests) {
+        Invoke-Step "cargo fmt" {
+            cargo $Toolchain fmt --manifest-path Cargo.toml --check
+        }
+        Invoke-Step "cargo clippy" {
+            cargo $Toolchain clippy --manifest-path Cargo.toml --all-targets -- -D warnings
+        }
         Invoke-Step "cargo test" {
             cargo $Toolchain test --manifest-path Cargo.toml
         }
@@ -96,4 +102,3 @@ try {
 finally {
     Pop-Location
 }
-

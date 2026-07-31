@@ -1,6 +1,5 @@
 //! Process-wide game host context shared by LTSDK contracts.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 
@@ -12,6 +11,7 @@ use crate::ffi::{
     HostActiveCharacterFn, HostGameStatusFn, HostModuleBaseFn, HostReadMemoryFn, HostScanMemoryFn,
     HostWriteMemoryFn, Oppw4ActiveCharacter,
 };
+use crate::limits::{MAX_MOD_ZIP_ENTRIES, read_to_end_limited, validate_mod_payload_size};
 use crate::rdb::ReplacementSource;
 
 #[derive(Clone, Debug, Default)]
@@ -285,6 +285,12 @@ fn read_zip_payload_sources(
             archive_path.display()
         )
     })?;
+    if archive.len() > MAX_MOD_ZIP_ENTRIES {
+        return Err(format!(
+            "payload archive has too many entries: {} (max {MAX_MOD_ZIP_ENTRIES})",
+            archive.len()
+        ));
+    }
     let payload_name = payload.replace('\\', "/");
     let mut found = Vec::new();
 
@@ -310,8 +316,9 @@ fn read_zip_payload_sources(
         if !matches {
             continue;
         }
-        let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).map_err(|error| {
+        validate_mod_payload_size(entry.size(), &entry_name)?;
+        let entry_size = entry.size();
+        let bytes = read_to_end_limited(&mut entry, entry_size, &entry_name).map_err(|error| {
             format!(
                 "failed to read payload {payload_label} from {}: {error}",
                 archive_path.display()

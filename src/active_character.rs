@@ -72,8 +72,7 @@ pub fn reset_for_test() {
 }
 
 fn install_local_player_hook() -> Result<(), String> {
-    let address = memory::scan(LOCAL_PLAYER_PATTERN, LOCAL_PLAYER_MASK)
-        .ok_or_else(|| "local player signature not found".to_string())?;
+    let address = memory::scan_verified("local player", LOCAL_PLAYER_PATTERN, LOCAL_PLAYER_MASK)?;
     diagnostics::info(
         "active_character",
         format!("local player signature site=0x{address:x}"),

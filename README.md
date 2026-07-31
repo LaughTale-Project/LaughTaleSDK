@@ -96,6 +96,11 @@ See [Modding guide](docs/MODDING.md) for movesets, costumes, payloads, and callb
 
 “Experimental” means the API exists but still needs validation across game builds.
 
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the Windows validation and memory-hook rules.
+Please use the process in [SECURITY.md](SECURITY.md) to report vulnerabilities privately.
+
 ## License and attribution
 
 This repository contains SDK code and metadata, not game files. Do not redistribute

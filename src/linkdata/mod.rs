@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use crate::diagnostics;
+use crate::limits::{MAX_LINKDATA_ARCHIVE_BYTES, validate_mod_payload_size};
 pub use archive::{LinkDataArchive, LinkDataEntryId, LinkDataFile};
 
 pub use abi::{HostRegisterFileProviderFn, Oppw4FileProvider};
@@ -244,6 +245,7 @@ impl LinkDataState {
         entry: LinkDataEntryId,
         payload: Vec<u8>,
     ) -> Result<(), String> {
+        validate_mod_payload_size(payload.len() as u64, "LINKDATA payload")?;
         if let Some(existing) = self.edits.get(&entry)
             && existing.plugin_id != plugin_id
         {
@@ -318,6 +320,19 @@ impl LinkDataState {
     fn ensure_file(&mut self, base_path: &Path) -> Result<(), String> {
         if self.file.is_some() {
             return Ok(());
+        }
+        let metadata = std::fs::metadata(base_path).map_err(|error| {
+            format!(
+                "base metadata failed path={} error={error}",
+                base_path.display()
+            )
+        })?;
+        if metadata.len() > MAX_LINKDATA_ARCHIVE_BYTES as u64 {
+            return Err(format!(
+                "base file exceeds {} bytes path={}",
+                MAX_LINKDATA_ARCHIVE_BYTES,
+                base_path.display()
+            ));
         }
         let base = std::fs::read(base_path).map_err(|error| {
             format!(

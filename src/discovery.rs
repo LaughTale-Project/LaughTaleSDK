@@ -7,6 +7,9 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+use crate::limits::{
+    MAX_MOD_ZIP_ENTRIES, MAX_MOD_ZIP_TOTAL_BYTES, read_to_end_limited, validate_mod_payload_size,
+};
 use crate::{diagnostics, legacy, manifest::ModManifest};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -277,6 +280,7 @@ pub enum DiscoveryError {
     UnsafeZipEntry(String),
     DuplicateModId(String),
     UnsafeZipPath(String),
+    ResourceLimit(String),
 }
 
 impl std::fmt::Display for DiscoveryError {
@@ -291,6 +295,9 @@ impl std::fmt::Display for DiscoveryError {
             Self::UnsafeZipEntry(entry) => write!(formatter, "unsafe zip entry: {entry}"),
             Self::DuplicateModId(id) => write!(formatter, "duplicate discovered mod id: {id}"),
             Self::UnsafeZipPath(path) => write!(formatter, "unsafe zip path: {path}"),
+            Self::ResourceLimit(reason) => {
+                write!(formatter, "mod package resource limit: {reason}")
+            }
         }
     }
 }
@@ -382,21 +389,23 @@ fn zip_entry_text_matches(
 ) -> Result<bool, DiscoveryError> {
     let file = File::open(zip_path).map_err(DiscoveryError::Io)?;
     let mut archive = zip::ZipArchive::new(file).map_err(DiscoveryError::Zip)?;
+    validate_zip_limits(&mut archive)?;
     let mut entry = match archive.by_name(entry_name) {
         Ok(entry) => entry,
         Err(zip::result::ZipError::FileNotFound) => return Ok(false),
         Err(error) => return Err(DiscoveryError::Zip(error)),
     };
-    let mut current = Vec::new();
-    entry
-        .read_to_end(&mut current)
-        .map_err(DiscoveryError::Io)?;
+    validate_mod_payload_size(entry.size(), entry_name).map_err(DiscoveryError::ResourceLimit)?;
+    let entry_size = entry.size();
+    let current =
+        read_to_end_limited(&mut entry, entry_size, entry_name).map_err(DiscoveryError::Io)?;
     Ok(std::str::from_utf8(&current).is_ok_and(|current| current == expected))
 }
 
 fn read_zip_entry_names(zip_path: &Path) -> Result<Vec<String>, DiscoveryError> {
     let file = File::open(zip_path).map_err(DiscoveryError::Io)?;
     let mut archive = zip::ZipArchive::new(file).map_err(DiscoveryError::Zip)?;
+    validate_zip_limits(&mut archive)?;
     let mut entries = Vec::with_capacity(archive.len());
     for index in 0..archive.len() {
         let entry = archive.by_index(index).map_err(DiscoveryError::Zip)?;
@@ -493,6 +502,7 @@ fn collect_zip_paths_into(root: &Path, inside_project_mod: bool, paths: &mut Vec
 fn unpack_zip(zip_path: &Path, output_root: &Path) -> Result<(), DiscoveryError> {
     let file = File::open(zip_path).map_err(DiscoveryError::Io)?;
     let mut archive = zip::ZipArchive::new(file).map_err(DiscoveryError::Zip)?;
+    validate_zip_limits(&mut archive)?;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(DiscoveryError::Zip)?;
         let Some(relative) = safe_zip_entry_path(entry.name()) else {
@@ -502,11 +512,42 @@ fn unpack_zip(zip_path: &Path, output_root: &Path) -> Result<(), DiscoveryError>
         if entry.is_dir() {
             fs::create_dir_all(&out_path).map_err(DiscoveryError::Io)?;
         } else {
+            validate_mod_payload_size(entry.size(), entry.name())
+                .map_err(DiscoveryError::ResourceLimit)?;
             if let Some(parent) = out_path.parent() {
                 fs::create_dir_all(parent).map_err(DiscoveryError::Io)?;
             }
             let mut output = File::create(&out_path).map_err(DiscoveryError::Io)?;
             std::io::copy(&mut entry, &mut output).map_err(DiscoveryError::Io)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_zip_limits<R: Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Result<(), DiscoveryError> {
+    if archive.len() > MAX_MOD_ZIP_ENTRIES {
+        return Err(DiscoveryError::ResourceLimit(format!(
+            "zip has too many entries: {} (max {MAX_MOD_ZIP_ENTRIES})",
+            archive.len()
+        )));
+    }
+    let mut total = 0_u64;
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).map_err(DiscoveryError::Zip)?;
+        if entry.is_dir() {
+            continue;
+        }
+        validate_mod_payload_size(entry.size(), entry.name())
+            .map_err(DiscoveryError::ResourceLimit)?;
+        total = total.checked_add(entry.size()).ok_or_else(|| {
+            DiscoveryError::ResourceLimit("zip uncompressed size overflow".to_string())
+        })?;
+        if total > MAX_MOD_ZIP_TOTAL_BYTES {
+            return Err(DiscoveryError::ResourceLimit(format!(
+                "zip is too large: {total} bytes exceeds {MAX_MOD_ZIP_TOTAL_BYTES} bytes"
+            )));
         }
     }
     Ok(())

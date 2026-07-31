@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::limits::validate_mod_payload_size;
 use crate::linkdata::{HostRegisterFileProviderFn, Oppw4FileProvider};
 use crate::{diagnostics, game};
 
@@ -335,6 +336,7 @@ impl RdbBackend {
         if payload_size == 0 {
             return Err("payload is empty".to_string());
         }
+        validate_mod_payload_size(payload_size, &payload_source.to_string())?;
 
         let key = target_name.to_ascii_lowercase();
         if let Some(existing) = self.replacements.get(&key)

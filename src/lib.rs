@@ -13,6 +13,7 @@ pub mod ffi;
 pub mod fx;
 pub mod game;
 pub mod legacy;
+pub mod limits;
 pub mod linkdata;
 pub mod manifest;
 pub mod mission;

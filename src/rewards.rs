@@ -141,8 +141,7 @@ mod hook {
         if guard.is_some() {
             return Ok(());
         }
-        let site = memory::scan(PATTERN, MASK)
-            .ok_or_else(|| "reward commit signature not found".to_string())?;
+        let site = memory::scan_verified("reward commit", PATTERN, MASK)?;
         let mut arena = CaveArena::new(site)?;
         let hook = unsafe {
             InlineHook::install(
@@ -169,8 +168,7 @@ mod hook {
         if guard.is_some() {
             return Ok(());
         }
-        let site = memory::scan(ITEM_PATTERN, ITEM_MASK)
-            .ok_or_else(|| "reward item signature not found".to_string())?;
+        let site = memory::scan_verified("reward item", ITEM_PATTERN, ITEM_MASK)?;
         let mut arena = CaveArena::new(site)?;
         let hook = unsafe {
             InlineHook::install(

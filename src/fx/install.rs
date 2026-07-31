@@ -63,8 +63,11 @@ fn install_now(plan: &FxAuraPlan) -> Result<InstallState, String> {
     }
 
     diagnostics::info("fx", "scanning TestWeaponAuraV2 signature");
-    let id_site = memory::scan(WEAPON_AURA_ID_PATTERN, WEAPON_AURA_ID_MASK)
-        .ok_or_else(|| "weapon aura id signature not found".to_string())?;
+    let id_site = memory::scan_verified(
+        "weapon aura id",
+        WEAPON_AURA_ID_PATTERN,
+        WEAPON_AURA_ID_MASK,
+    )?;
     diagnostics::info(
         "fx",
         format!("TestWeaponAuraV2 signature site=0x{id_site:x}"),
@@ -72,8 +75,8 @@ fn install_now(plan: &FxAuraPlan) -> Result<InstallState, String> {
 
     let duration_site = if plan.force_effect_id {
         diagnostics::info("fx", "scanning TestWeaponAuraDuration signature");
-        let site = memory::scan(AURA_DURATION_PATTERN, AURA_DURATION_MASK)
-            .ok_or_else(|| "aura duration signature not found".to_string())?;
+        let site =
+            memory::scan_verified("aura duration", AURA_DURATION_PATTERN, AURA_DURATION_MASK)?;
         diagnostics::info(
             "fx",
             format!("TestWeaponAuraDuration signature site=0x{site:x}"),
