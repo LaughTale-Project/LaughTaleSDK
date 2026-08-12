@@ -5,7 +5,10 @@ use crate::diagnostics;
 
 use super::memory;
 
-const OBSERVATION_BYTES: usize = 64;
+const EFFECT_HEADER_BYTES: usize = 0x18;
+const PARAMETER_RECORD_BYTES: usize = 0x34;
+const PARAMETER_POINTER_OFFSET: usize = 0x10;
+const RGBA_OFFSET: usize = 0x14;
 static OBSERVATION_COUNT: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,6 +49,7 @@ pub(super) struct RgbaRequest {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColorLayoutStatus {
     Unvalidated,
+    Validated,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,7 +73,7 @@ pub(super) fn set_request(effect_id: u32, color: RgbaColor) -> Result<ColorApply
         .write()
         .map_err(|_| "FX RGBA request lock poisoned".to_string())?;
     *guard = Some(RgbaRequest { effect_id, color });
-    Ok(unvalidated_report())
+    Ok(validated_report(false))
 }
 
 pub(super) fn clear_request() -> ColorApplyReport {
@@ -77,7 +81,7 @@ pub(super) fn clear_request() -> ColorApplyReport {
         .write()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     *guard = None;
-    unvalidated_report()
+    validated_report(false)
 }
 
 pub(super) fn request() -> Option<RgbaRequest> {
@@ -91,10 +95,10 @@ fn request_state() -> &'static RwLock<Option<RgbaRequest>> {
     REQUEST.get_or_init(|| RwLock::new(None))
 }
 
-const fn unvalidated_report() -> ColorApplyReport {
+const fn validated_report(applied: bool) -> ColorApplyReport {
     ColorApplyReport {
-        layout: ColorLayoutStatus::Unvalidated,
-        applied: false,
+        layout: ColorLayoutStatus::Validated,
+        applied,
     }
 }
 
@@ -109,55 +113,103 @@ pub(super) fn matches_request(
         && observed_owner == local_player_fx_owner
 }
 
-pub(super) const fn rgba_address(layout: ColorLayoutStatus, _effect_base: usize) -> Option<usize> {
+pub(super) const fn rgba_address(
+    layout: ColorLayoutStatus,
+    parameter_base: usize,
+) -> Option<usize> {
     match layout {
         ColorLayoutStatus::Unvalidated => None,
+        ColorLayoutStatus::Validated => parameter_base.checked_add(RGBA_OFFSET),
     }
 }
 
-pub(super) fn observe_match(effect_base: usize, request: RgbaRequest) {
+fn validated_rgba_address(effect: &[u8], params: &[u8]) -> Option<usize> {
+    if effect.len() < EFFECT_HEADER_BYTES || params.len() < PARAMETER_RECORD_BYTES {
+        return None;
+    }
+    let effect_id = u32::from_le_bytes(effect[0..4].try_into().ok()?);
+    let parameter_base = u64::from_le_bytes(
+        effect[PARAMETER_POINTER_OFFSET..PARAMETER_POINTER_OFFSET + 8]
+            .try_into()
+            .ok()?,
+    ) as usize;
+    let parameter_effect_id = u32::from_le_bytes(params[0..4].try_into().ok()?);
+    let record_tail = u32::from_le_bytes(params[0x30..0x34].try_into().ok()?);
+    let rgba_is_finite = (0..4).all(|channel| {
+        let offset = RGBA_OFFSET + channel * size_of::<f32>();
+        f32::from_le_bytes(params[offset..offset + 4].try_into().expect("RGBA slice")).is_finite()
+    });
+
+    (effect_id != 0
+        && effect_id == parameter_effect_id
+        && parameter_base >= 0x1_0000
+        && record_tail == u32::MAX
+        && rgba_is_finite)
+        .then(|| rgba_address(ColorLayoutStatus::Validated, parameter_base))
+        .flatten()
+}
+
+pub(super) fn apply_match(effect_base: usize, request: RgbaRequest) {
     if effect_base == 0 {
         return;
     }
-    let layout = ColorLayoutStatus::Unvalidated;
-    if rgba_address(layout, effect_base).is_some() {
-        return;
-    }
     let count = OBSERVATION_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+    let mut effect = [0_u8; EFFECT_HEADER_BYTES];
+    let result = memory::read(effect_base, &mut effect).and_then(|()| {
+        let parameter_base = u64::from_le_bytes(
+            effect[PARAMETER_POINTER_OFFSET..PARAMETER_POINTER_OFFSET + 8]
+                .try_into()
+                .expect("parameter pointer slice"),
+        ) as usize;
+        let mut params = [0_u8; PARAMETER_RECORD_BYTES];
+        memory::read(parameter_base, &mut params)?;
+        let rgba_address = validated_rgba_address(&effect, &params).ok_or_else(|| {
+            "effect parameter record did not match the validated layout".to_string()
+        })?;
+        let mut rgba = [0_u8; 16];
+        for (index, channel) in [
+            request.color.r,
+            request.color.g,
+            request.color.b,
+            request.color.a,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            rgba[index * 4..index * 4 + 4].copy_from_slice(&channel.to_le_bytes());
+        }
+        memory::write(rgba_address, &rgba)?;
+        let mut readback = [0_u8; 16];
+        memory::read(rgba_address, &mut readback)?;
+        (readback == rgba)
+            .then_some(())
+            .ok_or_else(|| "RGBA readback differed after write".to_string())
+    });
+
     if !ObservationThrottle.should_log(count) {
         return;
     }
-    let mut snapshot = [0_u8; OBSERVATION_BYTES];
-    match memory::read(effect_base, &mut snapshot) {
+    match result {
         Ok(()) => diagnostics::info(
             "fx_rgba",
             format!(
-                "matched effect_id={} observation={} layout=unvalidated requested_rgba={:.3},{:.3},{:.3},{:.3} snapshot={}",
+                "applied effect_id={} observation={} layout=validated rgba={:.3},{:.3},{:.3},{:.3}",
                 request.effect_id,
                 count,
                 request.color.r,
                 request.color.g,
                 request.color.b,
-                request.color.a,
-                snapshot_hex(&snapshot)
+                request.color.a
             ),
         ),
         Err(reason) => diagnostics::warn(
             "fx_rgba",
             format!(
-                "matched effect_id={} observation={} layout=unvalidated snapshot_error={reason}",
+                "matched effect_id={} observation={} layout=unvalidated apply_error={reason}",
                 request.effect_id, count
             ),
         ),
     }
-}
-
-fn snapshot_hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 #[cfg(test)]
@@ -203,7 +255,7 @@ mod tests {
         let second = RgbaColor::new(0.0, 0.0, 1.0, 0.5).expect("blue");
 
         let report = set_request(2830, first).expect("set first request");
-        assert_eq!(report.layout, ColorLayoutStatus::Unvalidated);
+        assert_eq!(report.layout, ColorLayoutStatus::Validated);
         assert!(!report.applied);
         assert_eq!(request().expect("first request").color, first);
 
@@ -219,6 +271,38 @@ mod tests {
     #[test]
     fn unvalidated_layout_never_returns_a_write_target() {
         assert_eq!(rgba_address(ColorLayoutStatus::Unvalidated, 0x1000), None);
+    }
+
+    #[test]
+    fn validated_layout_resolves_rgba_inside_the_effect_parameter_record() {
+        let mut effect = [0_u8; 0x18];
+        effect[0..4].copy_from_slice(&0x497d2_u32.to_le_bytes());
+        effect[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+        effect[0x10..0x18].copy_from_slice(&0x2_0000_usize.to_le_bytes());
+
+        let mut params = [0_u8; 0x34];
+        params[0..4].copy_from_slice(&0x497d2_u32.to_le_bytes());
+        params[0x14..0x18].copy_from_slice(&1.0_f32.to_le_bytes());
+        params[0x18..0x1c].copy_from_slice(&1.0_f32.to_le_bytes());
+        params[0x1c..0x20].copy_from_slice(&1.0_f32.to_le_bytes());
+        params[0x20..0x24].copy_from_slice(&1.0_f32.to_le_bytes());
+        params[0x30..0x34].copy_from_slice(&u32::MAX.to_le_bytes());
+
+        assert_eq!(validated_rgba_address(&effect, &params), Some(0x2_0014));
+    }
+
+    #[test]
+    fn layout_validation_rejects_a_parameter_record_from_another_effect() {
+        let mut effect = [0_u8; 0x18];
+        effect[0..4].copy_from_slice(&7_u32.to_le_bytes());
+        effect[4..8].copy_from_slice(&7_u32.to_le_bytes());
+        effect[0x10..0x18].copy_from_slice(&0x2_0000_usize.to_le_bytes());
+
+        let mut params = [0_u8; 0x34];
+        params[0..4].copy_from_slice(&8_u32.to_le_bytes());
+        params[0x30..0x34].copy_from_slice(&u32::MAX.to_le_bytes());
+
+        assert_eq!(validated_rgba_address(&effect, &params), None);
     }
 
     #[test]

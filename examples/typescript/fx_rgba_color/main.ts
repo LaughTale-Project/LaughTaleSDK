@@ -57,7 +57,7 @@ overlay.onAction(action => {
         target: "localPlayer",
         color: { r, g, b, a },
       });
-      status = result.applied ? "Applied" : (result.reason ?? "Armed for diagnostics");
+      status = result.applied ? "Applied" : (result.accepted ? "Armed" : (result.reason ?? "Rejected"));
       if (result.color) {
         ({ r, g, b, a } = result.color);
       }

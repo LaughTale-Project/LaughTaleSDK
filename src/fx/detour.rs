@@ -91,28 +91,36 @@ unsafe extern "system" fn aura_update_detour(param_1: usize, param_2: usize, par
     write_usize(data.observed_aura_owner, owner);
     write_usize(data.observed_effect, effect_field as usize - 0x54);
 
-    let rgba_request = super::color::request();
-    if should_observe_rgba(
-        rgba_request,
+    let force_effect_id = read_u32(data.force_effect_id);
+    let forced_effect_id = read_u32(data.effect_id);
+    let rgba_effect_id = rgba_observed_effect_id(
         natural_effect_id,
+        forced_effect_id,
+        force_effect_id,
+        local_player_filter,
         owner,
         local_player_fx_owner,
-    ) && let Some(request) = rgba_request
-    {
-        super::color::observe_match(effect_field as usize - 0x54, request);
-    }
+    );
+    let rgba_request = super::color::request();
+    let rgba_request =
+        if should_observe_rgba(rgba_request, rgba_effect_id, owner, local_player_fx_owner) {
+            rgba_request
+        } else {
+            None
+        };
 
-    if read_u32(data.force_effect_id) == 0 {
+    if force_effect_id == 0 {
         unsafe { original(param_1, param_2, param_3) };
+        apply_rgba_after_update(effect_field, rgba_request);
         return;
     }
 
     if local_player_filter != 0 && owner != local_player_fx_owner {
         unsafe { original(param_1, param_2, param_3) };
+        apply_rgba_after_update(effect_field, rgba_request);
         return;
     }
 
-    let forced_effect_id = read_u32(data.effect_id);
     write_u32(
         data.id_forced_hits,
         read_u32(data.id_forced_hits).wrapping_add(1),
@@ -120,6 +128,32 @@ unsafe extern "system" fn aura_update_detour(param_1: usize, param_2: usize, par
     unsafe { ptr::write_unaligned(effect_field, forced_effect_id) };
     unsafe { original(param_1, param_2, param_3) };
     unsafe { ptr::write_unaligned(effect_field, natural_effect_id) };
+    apply_rgba_after_update(effect_field, rgba_request);
+}
+
+fn apply_rgba_after_update(effect_field: *mut u32, request: Option<super::color::RgbaRequest>) {
+    if let Some(request) = request {
+        // The original update initializes the parameter record used by the renderer. Validating
+        // or writing it before that call races the game's initialization and rejects fresh FX.
+        super::color::apply_match(effect_field as usize - 0x54, request);
+    }
+}
+
+fn rgba_observed_effect_id(
+    natural_effect_id: u32,
+    forced_effect_id: u32,
+    force_effect_id: u32,
+    local_player_filter: u32,
+    owner: usize,
+    local_player_fx_owner: usize,
+) -> u32 {
+    let force_applies =
+        force_effect_id != 0 && (local_player_filter == 0 || owner == local_player_fx_owner);
+    if force_applies {
+        forced_effect_id
+    } else {
+        natural_effect_id
+    }
 }
 
 fn should_skip_effect_inspection(
@@ -160,7 +194,12 @@ unsafe fn aura_target(param_1: usize) -> Option<(usize, *mut u32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{should_observe_rgba, should_skip_effect_inspection};
+    use super::{rgba_observed_effect_id, should_observe_rgba, should_skip_effect_inspection};
+
+    #[test]
+    fn rgba_observation_uses_the_effect_id_forced_by_the_hook() {
+        assert_eq!(rgba_observed_effect_id(42, 2830, 1, 0, 0x1234, 0), 2830);
+    }
 
     #[test]
     fn skips_when_disabled() {

@@ -415,12 +415,12 @@ impl HostFunction for FxSetRgbaColor {
             }
         };
         Ok(FxSetRgbaColorOutput {
-            accepted: report.applied,
+            accepted: report.layout == fx::ColorLayoutStatus::Validated,
             effect_id,
             target,
             color: Some(color.into()),
             applied: report.applied,
-            reason: (!report.applied)
+            reason: (report.layout == fx::ColorLayoutStatus::Unvalidated)
                 .then(|| "FX RGBA layout is not validated for this executable".to_string()),
         })
     }
