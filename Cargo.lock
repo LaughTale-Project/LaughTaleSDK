@@ -679,6 +679,7 @@ dependencies = [
  "egui-directx11",
  "flate2",
  "libloading",
+ "ltsdk-macros",
  "minhook",
  "rustts",
  "serde",
@@ -688,6 +689,15 @@ dependencies = [
  "windows 0.59.0",
  "windows 0.61.3",
  "zip",
+]
+
+[[package]]
+name = "ltsdk-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]
