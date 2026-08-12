@@ -77,12 +77,12 @@ Each feature owns a focused initializer which may install hooks, start workers, 
 
 The first mapping is:
 
-- `fx`: the contracts may start the existing lazy FX install worker only when FX is enabled.
+- `fx`: the contracts, FX compatibility prelude, and lazy FX install worker are available only when FX is enabled.
 - `mission`: mission polling/emission in the event pump runs only when mission is enabled.
 - `difficulty`: difficulty polling/emission runs only when difficulty is enabled.
-- `rank`: rank hook installation and rank polling/emission run only when rank is enabled.
+- `rank`: rank compatibility prelude, rank hook installation, and rank polling/emission run only when rank is enabled.
 - `rewards`: reward hooks and reward polling/emission run only when rewards is enabled.
-- `overlay`: debug enablement, backend hooks, overlay action polling/emission, and overlay-specific prelude behavior run only when overlay is enabled.
+- `overlay`: debug enablement, backend hooks, overlay action polling/emission, and overlay compatibility prelude run only when overlay is enabled.
 
 Shared infrastructure may continue running when required by a stable feature, but a disabled nightly group must not be the reason a hook, thread, scan, or poll starts. Where one native hook supplies more than one group, it is installed if at least one dependent enabled group requires it, and emissions remain gated per group.
 
