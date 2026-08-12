@@ -1,0 +1,4 @@
+id = "fx_rgba_color"
+name = "FX RGBA Color"
+version = "0.1.0"
+entry = "main.ts"

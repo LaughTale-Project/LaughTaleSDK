@@ -324,6 +324,74 @@ fn fx_settings_mod_applies_live_effect_configuration_from_overlay_controls() {
 }
 
 #[test]
+fn fx_rgba_color_mod_arms_and_clears_color_from_overlay_controls() {
+    let _guard = test_lock();
+    fx::reset_for_test();
+    game::set_context(GameContext::default());
+    let temp = tempdir().expect("create temp dir");
+    let mod_dir = temp.path().join("mods").join("fx_rgba_color");
+    let example_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join("typescript")
+        .join("fx_rgba_color");
+    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    std::fs::copy(example_dir.join("mod.toml"), mod_dir.join("mod.toml")).expect("copy manifest");
+    std::fs::copy(example_dir.join("main.ts"), mod_dir.join("main.ts")).expect("copy entry");
+
+    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(temp.path().join("cache")))
+        .expect("create runtime");
+    runtime.load_mod_dir(&mod_dir).expect("load RGBA FX mod");
+
+    for (widget_id, number_value) in [
+        ("effect_id", Some(2830.0)),
+        ("r", Some(0.1)),
+        ("g", Some(0.2)),
+        ("b", Some(0.3)),
+        ("a", Some(0.4)),
+        ("apply", None),
+    ] {
+        runtime
+            .emit_overlay_action(&ltsdk::overlay::OverlayAction {
+                owner: "fx_rgba_color".to_string(),
+                tab_id: "rgba".to_string(),
+                widget_id: widget_id.to_string(),
+                number_value,
+                checked: None,
+            })
+            .expect("emit RGBA action");
+    }
+
+    let armed = runtime
+        .vm()
+        .call_function("fx_rgba_color", "rgbaStatus", Vec::new())
+        .expect("read armed status");
+    assert_eq!(armed["effectId"], json!(2830));
+    for (channel, expected) in [("r", 0.1), ("g", 0.2), ("b", 0.3), ("a", 0.4)] {
+        let actual = armed["color"][channel].as_f64().expect("RGBA channel");
+        assert!((actual - expected).abs() < 0.000_001);
+    }
+    assert!(armed["status"].as_str().unwrap().contains("layout"));
+
+    runtime
+        .emit_overlay_action(&ltsdk::overlay::OverlayAction {
+            owner: "fx_rgba_color".to_string(),
+            tab_id: "rgba".to_string(),
+            widget_id: "reset".to_string(),
+            number_value: None,
+            checked: None,
+        })
+        .expect("reset RGBA request");
+    let cleared = runtime
+        .vm()
+        .call_function("fx_rgba_color", "rgbaStatus", Vec::new())
+        .expect("read cleared status");
+    assert_eq!(cleared["status"], json!("Cleared"));
+
+    ltsdk::overlay::unregister_tab("fx_rgba_color", "rgba");
+    runtime.shutdown().expect("shutdown runtime");
+}
+
+#[test]
 fn rank_counter_contracts_use_vanilla_count_and_time_for_the_active_mission() {
     use ltsdk::mission::{DifficultyId, MissionMode, MissionSnapshot};
     use ltsdk::rank::{RankCounterKind, RankCounterSource};

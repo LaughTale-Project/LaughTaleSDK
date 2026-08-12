@@ -53,6 +53,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         &examples_dir.join("aura_zoro"),
         &dist_dir.join("mods").join("aura_zoro"),
     )?;
+    copy_dir(
+        &examples_dir.join("fx_rgba_color"),
+        &dist_dir.join("mods").join("fx_rgba_color"),
+    )?;
 
     println!("packaged LTSDK-2.0 to {}", dist_dir.display());
     Ok(())
