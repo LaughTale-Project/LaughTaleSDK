@@ -91,6 +91,17 @@ unsafe extern "system" fn aura_update_detour(param_1: usize, param_2: usize, par
     write_usize(data.observed_aura_owner, owner);
     write_usize(data.observed_effect, effect_field as usize - 0x54);
 
+    let rgba_request = super::color::request();
+    if should_observe_rgba(
+        rgba_request,
+        natural_effect_id,
+        owner,
+        local_player_fx_owner,
+    ) && let Some(request) = rgba_request
+    {
+        super::color::observe_match(effect_field as usize - 0x54, request);
+    }
+
     if read_u32(data.force_effect_id) == 0 {
         unsafe { original(param_1, param_2, param_3) };
         return;
@@ -119,6 +130,22 @@ fn should_skip_effect_inspection(
     enabled == 0 || (local_player_filter != 0 && local_player_fx_owner == 0)
 }
 
+fn should_observe_rgba(
+    request: Option<super::color::RgbaRequest>,
+    observed_effect_id: u32,
+    observed_owner: usize,
+    local_player_fx_owner: usize,
+) -> bool {
+    request.is_some_and(|request| {
+        super::color::matches_request(
+            &request,
+            observed_effect_id,
+            observed_owner,
+            local_player_fx_owner,
+        )
+    })
+}
+
 unsafe fn aura_target(param_1: usize) -> Option<(usize, *mut u32)> {
     if param_1 == 0 {
         return None;
@@ -133,7 +160,7 @@ unsafe fn aura_target(param_1: usize) -> Option<(usize, *mut u32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::should_skip_effect_inspection;
+    use super::{should_observe_rgba, should_skip_effect_inspection};
 
     #[test]
     fn skips_when_disabled() {
@@ -149,5 +176,17 @@ mod tests {
     #[test]
     fn allows_global_effects_when_enabled() {
         assert!(!should_skip_effect_inspection(1, 0, 0));
+    }
+
+    #[test]
+    fn rgba_observation_requires_request_effect_and_local_owner_match() {
+        assert!(!should_observe_rgba(None, 2830, 0x1234, 0x1234));
+        let request = super::super::color::RgbaRequest {
+            effect_id: 2830,
+            color: super::super::color::RgbaColor::WHITE,
+        };
+        assert!(should_observe_rgba(Some(request), 2830, 0x1234, 0x1234));
+        assert!(!should_observe_rgba(Some(request), 42, 0x1234, 0x1234));
+        assert!(!should_observe_rgba(Some(request), 2830, 0x5678, 0x1234));
     }
 }

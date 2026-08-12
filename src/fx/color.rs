@@ -1,3 +1,13 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{OnceLock, RwLock};
+
+use crate::diagnostics;
+
+use super::memory;
+
+const OBSERVATION_BYTES: usize = 64;
+static OBSERVATION_COUNT: AtomicU64 = AtomicU64::new(0);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RgbaColor {
     pub r: f32,
@@ -42,6 +52,14 @@ pub enum ColorLayoutStatus {
 pub struct ColorApplyReport {
     pub layout: ColorLayoutStatus,
     pub applied: bool,
+}
+
+pub(super) struct ObservationThrottle;
+
+impl ObservationThrottle {
+    pub(super) const fn should_log(&self, count: u64) -> bool {
+        count == 1 || count.is_multiple_of(120)
+    }
 }
 
 static REQUEST: OnceLock<RwLock<Option<RgbaRequest>>> = OnceLock::new();
@@ -89,6 +107,57 @@ pub(super) fn matches_request(
     request.effect_id == observed_effect_id
         && observed_owner != 0
         && observed_owner == local_player_fx_owner
+}
+
+pub(super) const fn rgba_address(layout: ColorLayoutStatus, _effect_base: usize) -> Option<usize> {
+    match layout {
+        ColorLayoutStatus::Unvalidated => None,
+    }
+}
+
+pub(super) fn observe_match(effect_base: usize, request: RgbaRequest) {
+    if effect_base == 0 {
+        return;
+    }
+    let layout = ColorLayoutStatus::Unvalidated;
+    if rgba_address(layout, effect_base).is_some() {
+        return;
+    }
+    let count = OBSERVATION_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+    if !ObservationThrottle.should_log(count) {
+        return;
+    }
+    let mut snapshot = [0_u8; OBSERVATION_BYTES];
+    match memory::read(effect_base, &mut snapshot) {
+        Ok(()) => diagnostics::info(
+            "fx_rgba",
+            format!(
+                "matched effect_id={} observation={} layout=unvalidated requested_rgba={:.3},{:.3},{:.3},{:.3} snapshot={}",
+                request.effect_id,
+                count,
+                request.color.r,
+                request.color.g,
+                request.color.b,
+                request.color.a,
+                snapshot_hex(&snapshot)
+            ),
+        ),
+        Err(reason) => diagnostics::warn(
+            "fx_rgba",
+            format!(
+                "matched effect_id={} observation={} layout=unvalidated snapshot_error={reason}",
+                request.effect_id, count
+            ),
+        ),
+    }
+}
+
+fn snapshot_hex(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -146,5 +215,19 @@ mod tests {
         assert!(!report.applied);
         assert!(request().is_none());
     }
+
+    #[test]
+    fn unvalidated_layout_never_returns_a_write_target() {
+        assert_eq!(rgba_address(ColorLayoutStatus::Unvalidated, 0x1000), None);
+    }
+
+    #[test]
+    fn diagnostic_logging_is_throttled() {
+        let throttle = ObservationThrottle;
+
+        assert!(throttle.should_log(1));
+        assert!(!throttle.should_log(2));
+        assert!(throttle.should_log(120));
+        assert!(throttle.should_log(240));
+    }
 }
-use std::sync::{OnceLock, RwLock};

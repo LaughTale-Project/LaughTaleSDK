@@ -108,21 +108,16 @@ fn install_now(plan: &FxAuraPlan) -> Result<InstallState, String> {
         ),
     );
 
-    let aura_update_hook = if plan.force_effect_id {
-        diagnostics::info("fx", "installing aura update detour");
-        let (function_entry, hook) =
-            detour::install_aura_update_hook(&mut arena, id_site, shared_data)?;
-        diagnostics::info(
-            "fx",
-            format!(
-                "aura update hook entry=0x{function_entry:x} trampoline=0x{:x}",
-                hook.trampoline
-            ),
-        );
-        Some(hook)
-    } else {
-        None
-    };
+    diagnostics::info("fx", "installing aura update detour");
+    let (function_entry, aura_update_hook) =
+        detour::install_aura_update_hook(&mut arena, id_site, shared_data)?;
+    diagnostics::info(
+        "fx",
+        format!(
+            "aura update hook entry=0x{function_entry:x} trampoline=0x{:x}",
+            aura_update_hook.trampoline
+        ),
+    );
 
     if let Some(duration_site) = duration_site {
         diagnostics::info("fx", "building TestWeaponAuraDuration cave");
@@ -149,7 +144,7 @@ fn install_now(plan: &FxAuraPlan) -> Result<InstallState, String> {
     Ok(InstallState {
         data: shared_data,
         _arena: arena,
-        _aura_update_hook: aura_update_hook,
+        _aura_update_hook: Some(aura_update_hook),
     })
 }
 

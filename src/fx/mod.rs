@@ -92,7 +92,9 @@ pub fn set_aura(plan: FxAuraPlan) -> Result<FxApplyReport, String> {
 }
 
 pub fn set_rgba_color(effect_id: u32, color: RgbaColor) -> Result<ColorApplyReport, String> {
-    color::set_request(effect_id, color)
+    let report = color::set_request(effect_id, color)?;
+    start_install_worker();
+    Ok(report)
 }
 
 pub fn clear_rgba_color() -> ColorApplyReport {
@@ -193,7 +195,7 @@ fn start_install_worker() {
         .name("ltsdk-fx-install".to_string())
         .spawn(|| {
             for attempt in 1..=120 {
-                if let Some(plan) = current_plan() {
+                if let Some(plan) = effective_install_plan() {
                     match install::install_or_update(&plan) {
                         Ok(true) => {
                             diagnostics::info("fx", "effect runtime hook installed");
@@ -221,7 +223,7 @@ fn start_install_worker() {
 
 fn maintain_installed_runtime() {
     for _ in 0..1200 {
-        let Some(plan) = current_plan() else {
+        let Some(plan) = effective_install_plan() else {
             thread::sleep(Duration::from_millis(250));
             continue;
         };
@@ -231,6 +233,17 @@ fn maintain_installed_runtime() {
         thread::sleep(Duration::from_millis(250));
     }
 }
+fn effective_install_plan() -> Option<FxAuraPlan> {
+    current_plan().or_else(|| {
+        color::request().map(|request| FxAuraPlan {
+            target: FxTarget::LocalPlayer,
+            effect_id: request.effect_id,
+            force_effect_id: false,
+            ..FxAuraPlan::default()
+        })
+    })
+}
+
 fn normalize_effect_name(name: String) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
@@ -244,4 +257,23 @@ fn format_required_ids(ids: &[u16]) -> String {
         return "any".to_string();
     }
     ids.iter().map(u16::to_string).collect::<Vec<_>>().join(",")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rgba_request_alone_builds_a_non_forcing_local_observer_plan() {
+        reset_for_test();
+        set_rgba_color(2830, RgbaColor::new(0.2, 0.7, 1.0, 1.0).unwrap())
+            .expect("arm RGBA request");
+
+        let plan = effective_install_plan().expect("observer plan");
+
+        assert!(plan.enabled);
+        assert_eq!(plan.effect_id, 2830);
+        assert_eq!(plan.target, FxTarget::LocalPlayer);
+        assert!(!plan.force_effect_id);
+    }
 }
