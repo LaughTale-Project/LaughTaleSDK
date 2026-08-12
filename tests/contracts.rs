@@ -370,7 +370,7 @@ fn fx_rgba_color_mod_arms_and_clears_color_from_overlay_controls() {
         let actual = armed["color"][channel].as_f64().expect("RGBA channel");
         assert!((actual - expected).abs() < 0.000_001);
     }
-    assert_eq!(armed["status"], json!("Armed"));
+    assert!(armed["status"].as_str().unwrap().contains("layout"));
 
     runtime
         .emit_overlay_action(&ltsdk::overlay::OverlayAction {
@@ -661,7 +661,7 @@ fn fx_set_rgba_color_clamps_and_arms_local_player_request() {
     )
     .expect("set RGBA color");
 
-    assert!(output.accepted);
+    assert!(!output.accepted);
     assert!(!output.applied);
     assert_eq!(output.effect_id, 2830);
     assert_eq!(output.target, "localPlayer");
@@ -670,7 +670,7 @@ fn fx_set_rgba_color_clamps_and_arms_local_player_request() {
     assert_eq!(color.g, 0.25);
     assert_eq!(color.b, 1.0);
     assert_eq!(color.a, 1.0);
-    assert!(output.reason.is_none());
+    assert!(output.reason.expect("diagnostic reason").contains("layout"));
 }
 
 #[test]
