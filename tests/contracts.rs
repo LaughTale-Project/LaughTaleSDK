@@ -1,8 +1,8 @@
 use ltsdk::contracts::{
     CharacterFind, CharacterList, CostumeList, CostumeReplace, DifficultyChangedPayload, FxAdd,
-    FxClear, FxDisableAura, FxSetAura, MovesetReplace, PayloadRead, PlayerCharacterChanged,
-    PlayerCurrent, RankCounterCreate, RankCounterCurrent, RankCounterUseRequirements,
-    RankResultPayload, RdbReplace, RewardsGrantedPayload,
+    FxClear, FxClearRgbaColor, FxDisableAura, FxSetAura, FxSetRgbaColor, MovesetReplace,
+    PayloadRead, PlayerCharacterChanged, PlayerCurrent, RankCounterCreate, RankCounterCurrent,
+    RankCounterUseRequirements, RankResultPayload, RdbReplace, RewardsGrantedPayload,
 };
 use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::fx;
@@ -75,6 +75,8 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("add(name: string, config: FxEffectInput): FxAddOutput"));
     assert!(sdk.contains("clear(input: string): FxClearOutput"));
     assert!(sdk.contains("setAura(input: FxSetAuraInput): FxSetAuraOutput"));
+    assert!(sdk.contains("setRGBAColor(input: FxSetRgbaColorInput): FxSetRgbaColorOutput"));
+    assert!(sdk.contains("clearRGBAColor(input: FxClearRgbaColorInput): FxClearRgbaColorOutput"));
     assert!(sdk.contains("disableAura(input: FxDisableAuraInput): FxDisableAuraOutput"));
     assert!(sdk.contains("export const game = {"));
     assert!(sdk.contains("onTick(handler: HostEventHandler<\"game.tick\">): void"));
@@ -114,6 +116,12 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(dts.contains("export function add(name: string, config: FxEffectInput): FxAddOutput"));
     assert!(dts.contains("export function clear(input: string): FxClearOutput"));
     assert!(dts.contains("export function setAura(input: FxSetAuraInput): FxSetAuraOutput"));
+    assert!(dts.contains(
+        "export function setRGBAColor(input: FxSetRgbaColorInput): FxSetRgbaColorOutput"
+    ));
+    assert!(dts.contains(
+        "export function clearRGBAColor(input: FxClearRgbaColorInput): FxClearRgbaColorOutput"
+    ));
     assert!(
         dts.contains("export function disableAura(input: FxDisableAuraInput): FxDisableAuraOutput")
     );
@@ -568,6 +576,71 @@ fn fx_disable_aura_clears_runtime_plan() {
 
     assert!(output.accepted);
     assert!(!fx::current_plan().expect("fx plan after disable").enabled);
+}
+
+#[test]
+fn fx_set_rgba_color_clamps_and_arms_local_player_request() {
+    let _guard = test_lock();
+    fx::reset_for_test();
+
+    let output = FxSetRgbaColor::call(
+        serde_json::from_value(json!({
+            "effectId": 2830,
+            "target": "localPlayer",
+            "color": { "r": -1.0, "g": 0.25, "b": 2.0, "a": 1.0 }
+        }))
+        .unwrap(),
+    )
+    .expect("set RGBA color");
+
+    assert!(!output.accepted);
+    assert!(!output.applied);
+    assert_eq!(output.effect_id, 2830);
+    assert_eq!(output.target, "localPlayer");
+    let color = output.color.expect("normalized color");
+    assert_eq!(color.r, 0.0);
+    assert_eq!(color.g, 0.25);
+    assert_eq!(color.b, 1.0);
+    assert_eq!(color.a, 1.0);
+    assert!(output.reason.expect("diagnostic reason").contains("layout"));
+}
+
+#[test]
+fn fx_set_rgba_color_rejects_non_local_target() {
+    let _guard = test_lock();
+    fx::reset_for_test();
+
+    let output = FxSetRgbaColor::call(
+        serde_json::from_value(json!({
+            "effectId": 2830,
+            "target": "all",
+            "color": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 }
+        }))
+        .unwrap(),
+    )
+    .expect("reject RGBA target");
+
+    assert!(!output.accepted);
+    assert!(!output.applied);
+    assert!(
+        output
+            .reason
+            .expect("target reason")
+            .contains("localPlayer")
+    );
+}
+
+#[test]
+fn fx_clear_rgba_color_clears_armed_request() {
+    let _guard = test_lock();
+    fx::reset_for_test();
+
+    let output = FxClearRgbaColor::call(serde_json::from_value(json!({})).unwrap())
+        .expect("clear RGBA color");
+
+    assert!(output.accepted);
+    assert!(!output.applied);
+    assert!(output.reason.is_none());
 }
 #[test]
 fn character_find_accepts_canonical_id_and_alias() {

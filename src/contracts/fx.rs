@@ -312,3 +312,157 @@ fn required_character_ids(target: &FxTarget) -> Vec<u16> {
         _ => Vec::new(),
     }
 }
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, TsSchema)]
+pub struct FxRgbaColor {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+impl From<fx::RgbaColor> for FxRgbaColor {
+    fn from(color: fx::RgbaColor) -> Self {
+        Self {
+            r: color.r,
+            g: color.g,
+            b: color.b,
+            a: color.a,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FxSetRgbaColorInput {
+    pub effect_id: u32,
+    pub target: String,
+    pub color: FxRgbaColor,
+}
+
+#[derive(Debug, Serialize, TsSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FxSetRgbaColorOutput {
+    pub accepted: bool,
+    pub effect_id: u32,
+    pub target: String,
+    pub color: Option<FxRgbaColor>,
+    pub applied: bool,
+    pub reason: Option<String>,
+}
+
+#[nightly(feature = "fx")]
+pub struct FxSetRgbaColor;
+
+impl HostContract for FxSetRgbaColor {
+    const NAME: &'static str = "fx.setRGBAColor";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["fx", "setRGBAColor"];
+
+    fn schema() -> Schema {
+        FxSetRgbaColorInput::schema()
+    }
+
+    fn kind() -> HostContractKind {
+        HostContractKind::Function
+    }
+}
+
+impl HostFunction for FxSetRgbaColor {
+    type Input = FxSetRgbaColorInput;
+    type Output = FxSetRgbaColorOutput;
+
+    fn call(input: Self::Input) -> Result<Self::Output, VmError> {
+        let effect_id = input.effect_id;
+        let target = input.target.trim().to_string();
+        let color =
+            match fx::RgbaColor::new(input.color.r, input.color.g, input.color.b, input.color.a) {
+                Ok(color) => color,
+                Err(reason) => {
+                    return Ok(FxSetRgbaColorOutput {
+                        accepted: false,
+                        effect_id,
+                        target,
+                        color: None,
+                        applied: false,
+                        reason: Some(reason),
+                    });
+                }
+            };
+        if target != "localPlayer" {
+            return Ok(FxSetRgbaColorOutput {
+                accepted: false,
+                effect_id,
+                target,
+                color: Some(color.into()),
+                applied: false,
+                reason: Some(
+                    "fx.setRGBAColor currently supports only target localPlayer".to_string(),
+                ),
+            });
+        }
+        let report = match fx::set_rgba_color(effect_id, color) {
+            Ok(report) => report,
+            Err(reason) => {
+                return Ok(FxSetRgbaColorOutput {
+                    accepted: false,
+                    effect_id,
+                    target,
+                    color: Some(color.into()),
+                    applied: false,
+                    reason: Some(reason),
+                });
+            }
+        };
+        Ok(FxSetRgbaColorOutput {
+            accepted: report.applied,
+            effect_id,
+            target,
+            color: Some(color.into()),
+            applied: report.applied,
+            reason: (!report.applied)
+                .then(|| "FX RGBA layout is not validated for this executable".to_string()),
+        })
+    }
+}
+
+#[derive(Debug, Deserialize, TsSchema)]
+pub struct FxClearRgbaColorInput {}
+
+#[derive(Debug, Serialize, TsSchema)]
+pub struct FxClearRgbaColorOutput {
+    pub accepted: bool,
+    pub applied: bool,
+    pub reason: Option<String>,
+}
+
+#[nightly(feature = "fx")]
+pub struct FxClearRgbaColor;
+
+impl HostContract for FxClearRgbaColor {
+    const NAME: &'static str = "fx.clearRGBAColor";
+    const IMPORT_MODULE: &'static str = "oppw4";
+    const EXPORT_PATH: &'static [&'static str] = &["fx", "clearRGBAColor"];
+
+    fn schema() -> Schema {
+        FxClearRgbaColorInput::schema()
+    }
+
+    fn kind() -> HostContractKind {
+        HostContractKind::Function
+    }
+}
+
+impl HostFunction for FxClearRgbaColor {
+    type Input = FxClearRgbaColorInput;
+    type Output = FxClearRgbaColorOutput;
+
+    fn call(_input: Self::Input) -> Result<Self::Output, VmError> {
+        let report = fx::clear_rgba_color();
+        Ok(FxClearRgbaColorOutput {
+            accepted: true,
+            applied: report.applied,
+            reason: None,
+        })
+    }
+}

@@ -173,6 +173,7 @@ pub fn reset_for_test() {
         *guard = FxState::default();
     }
     install::reset_for_test();
+    color::clear_request();
     INSTALL_WORKER_STARTED.store(false, Ordering::Release);
 }
 

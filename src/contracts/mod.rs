@@ -21,7 +21,7 @@ pub use costume::{CostumeList, CostumeReplace};
 pub use difficulty::{
     DifficultyChanged, DifficultyChangedPayload, DifficultyCurrent, DifficultySnapshot,
 };
-pub use fx::{FxAdd, FxClear, FxDisableAura, FxSetAura};
+pub use fx::{FxAdd, FxClear, FxClearRgbaColor, FxDisableAura, FxSetAura, FxSetRgbaColor};
 pub use game::{GameTick, GameTickPayload};
 pub use log::LogInfo;
 pub use mission::{
@@ -82,6 +82,8 @@ pub fn register_ltsdk_contracts_with_features(
     nightly_function!(FxClear);
     nightly_function!(FxSetAura);
     nightly_function!(FxDisableAura);
+    nightly_function!(FxSetRgbaColor);
+    nightly_function!(FxClearRgbaColor);
     nightly_function!(MissionCurrent);
     nightly_callback!(MissionStart);
     nightly_callback!(MissionEnd);
