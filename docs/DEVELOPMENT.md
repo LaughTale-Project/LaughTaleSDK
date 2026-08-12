@@ -51,3 +51,15 @@ rejects older or truncated structures before it reads optional loader callbacks.
 - `oppw4-data/` contains generated metadata and extracted vanilla movesets.
 - `oppw4-data/tools/linkdata_dumper/` is a standalone Rust tool for LINKDATA payloads.
 - Build output belongs in ignored `dist/`, `generated/`, and `target/` directories.
+
+## Experimental Rust features
+
+Apply `#[nightly(feature = "snake_case_name")]` to every experimental contract in a group.
+The macro automatically contributes that name to the generated `[nightly]` configuration.
+Use the same feature name when gating its native initializer and event work; do not install a
+hook and then reject calls later.
+
+All new switches default to `false`. Existing boolean values and unrelated TOML data are
+preserved when missing switches are added. Invalid TOML or non-boolean nightly values abort
+initialization before experimental hooks start. Configuration is read once, so validation in
+game must include a full restart after changing a switch.

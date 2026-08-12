@@ -100,3 +100,22 @@ The runtime log is written next to the SDK DLL, normally at
 The `examples/typescript/` directory contains working templates. Copy one into your
 game's `mods/` directory, change its `id`, and replace the placeholder payloads with
 your own files.
+
+## Enabling experimental APIs
+
+Experimental APIs may appear in the generated TypeScript declarations while remaining
+unavailable in the running game. Enable the required group in
+`plugins/sdk/config.toml`, then restart the game:
+
+```toml
+[nightly]
+fx_enable = false
+mission_enable = false
+difficulty_enable = false
+rank_enable = false
+rewards_enable = false
+overlay_enable = false
+```
+
+Change only the groups your mod needs to `true`. Disabled groups do not register their
+contracts, so importing one of them at runtime fails instead of silently installing its hooks.

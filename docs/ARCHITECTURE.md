@@ -23,3 +23,18 @@ This boundary keeps the public API small and makes game-specific code easier to 
 
 The public TypeScript surface is generated from Rust contract schemas. Do not hand-edit
 generated files; regenerate them with `cargo run --bin ltsdk-generate-sdk -- generated`.
+
+## Nightly contract boundary
+
+Experimental contracts are marked in Rust with a named feature:
+
+```rust
+#[nightly(feature = "mission")]
+pub struct MissionStart;
+```
+
+The attribute adds the feature to the compiled nightly inventory. Startup reconciles that
+inventory with `plugins/sdk/config.toml`, so adding the first annotated contract for a new
+feature automatically creates `<feature>_enable = false`. The same immutable startup snapshot
+controls contract registration, compatibility preludes, native hooks, workers, and event
+polling. SDK generation explicitly enables the full inventory for documentation output.
