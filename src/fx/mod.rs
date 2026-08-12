@@ -3,6 +3,7 @@
 pub(crate) mod arena;
 pub(crate) mod asm;
 mod caves;
+mod color;
 mod data;
 mod detour;
 mod install;
@@ -15,6 +16,8 @@ use std::thread;
 use std::time::Duration;
 
 use crate::diagnostics;
+
+pub use color::{ColorApplyReport, ColorLayoutStatus, RgbaColor};
 
 const WEAPON_AURA_ID_PATTERN: &[u8] = &[0x44, 0x8b, 0x7b, 0x54, 0x41, 0x8b, 0x50, 0x04];
 const WEAPON_AURA_ID_MASK: &[u8] = &[1; 8];
@@ -86,6 +89,14 @@ pub struct FxApplyReport {
 
 pub fn set_aura(plan: FxAuraPlan) -> Result<FxApplyReport, String> {
     add_effect("__legacy_aura", plan)
+}
+
+pub fn set_rgba_color(effect_id: u32, color: RgbaColor) -> Result<ColorApplyReport, String> {
+    color::set_request(effect_id, color)
+}
+
+pub fn clear_rgba_color() -> ColorApplyReport {
+    color::clear_request()
 }
 
 pub fn add_effect(name: impl Into<String>, plan: FxAuraPlan) -> Result<FxApplyReport, String> {
