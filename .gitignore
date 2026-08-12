@@ -4,6 +4,7 @@
 /dist/
 /dist-release/
 /release/
+/.worktrees/
 /.ltsdk-cache/
 /ltsdk2.log
 /sdk.dll
