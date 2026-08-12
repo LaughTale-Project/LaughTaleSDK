@@ -6,7 +6,7 @@ use crate::contracts::{
     DifficultyChanged, DifficultyChangedPayload, GameTick, MissionEnd, MissionEndPayload,
     MissionStart, MissionStartPayload, OverlayActionEvent, PlayerCharacterChanged,
     PlayerCharacterChangedPayload, RankResult, RankResultPayload, RewardsGranted,
-    RewardsGrantedPayload, register_ltsdk_contracts,
+    RewardsGrantedPayload, register_ltsdk_contracts_with_features,
 };
 use crate::diagnostics;
 use crate::discovery::{DiscoveredMod, DiscoveryOutput, ModDiscovery};
@@ -75,7 +75,7 @@ impl LtsdkRuntime {
             max_scripts_per_worker: options.max_scripts_per_worker,
             ..VmOptions::default()
         })?;
-        register_ltsdk_contracts(vm.registry(), &options.nightly_features)?;
+        register_ltsdk_contracts_with_features(vm.registry(), &options.nightly_features)?;
         Ok(Self {
             vm,
             discovery_cache_dir,

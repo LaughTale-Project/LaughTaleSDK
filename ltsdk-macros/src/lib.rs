@@ -41,6 +41,10 @@ pub fn nightly(args: TokenStream, item: TokenStream) -> TokenStream {
         impl crate::nightly::NightlyContract for #ident {
             const NIGHTLY_FEATURE: &'static str = #feature;
         }
+
+        inventory::submit! {
+            crate::nightly::NightlyFeatureRegistration { name: #feature }
+        }
     }
     .into()
 }

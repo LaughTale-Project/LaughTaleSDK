@@ -4,8 +4,21 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const KNOWN_NIGHTLY_FEATURES: [&str; 6] =
-    ["fx", "mission", "difficulty", "rank", "rewards", "overlay"];
+pub struct NightlyFeatureRegistration {
+    pub name: &'static str,
+}
+
+inventory::collect!(NightlyFeatureRegistration);
+
+#[must_use]
+pub fn known_nightly_features() -> Vec<&'static str> {
+    inventory::iter::<NightlyFeatureRegistration>
+        .into_iter()
+        .map(|registration| registration.name)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
 
 pub trait NightlyContract {
     const NIGHTLY_FEATURE: &'static str;
@@ -25,7 +38,7 @@ impl NightlyFeatures {
     #[must_use]
     pub fn all_enabled() -> Self {
         Self {
-            enabled: KNOWN_NIGHTLY_FEATURES
+            enabled: known_nightly_features()
                 .into_iter()
                 .map(str::to_owned)
                 .collect(),
@@ -79,7 +92,7 @@ impl NightlyFeatures {
 
         let mut enabled = BTreeSet::new();
         let mut changed = source.trim().is_empty();
-        for feature in KNOWN_NIGHTLY_FEATURES {
+        for feature in known_nightly_features() {
             let key = format!("{feature}_enable");
             match nightly.get(&key) {
                 Some(toml::Value::Boolean(true)) => {
@@ -183,6 +196,9 @@ mod tests {
     #[nightly(feature = "mission")]
     struct ExampleNightlyContract;
 
+    #[nightly(feature = "brand_new")]
+    struct ExampleNewNightlyContract;
+
     #[test]
     fn attribute_exposes_the_declared_feature() {
         assert_eq!(ExampleNightlyContract::NIGHTLY_FEATURE, "mission");
@@ -216,5 +232,17 @@ mod tests {
         let error = NightlyFeatures::load_or_create(path).expect_err("config must be invalid");
 
         assert!(error.to_string().contains("fx_enable"));
+    }
+
+    #[test]
+    fn annotated_feature_is_automatically_added_to_config() {
+        let temp = tempdir().expect("temp dir");
+        let path = temp.path().join("config.toml");
+
+        NightlyFeatures::load_or_create(&path).expect("create config");
+        let config = fs::read_to_string(path).expect("read config");
+
+        assert!(config.contains("brand_new_enable = false"));
+        assert_eq!(ExampleNewNightlyContract::NIGHTLY_FEATURE, "brand_new");
     }
 }

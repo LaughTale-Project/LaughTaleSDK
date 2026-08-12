@@ -40,7 +40,11 @@ pub use rewards::{RewardsGranted, RewardsGrantedPayload};
 use rustts::{InMemoryHostContractRegistry, VmError};
 
 /// Registers the first LTSDK-2.0 contract set in a `RustTS` registry.
-pub fn register_ltsdk_contracts(
+pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Result<(), VmError> {
+    register_ltsdk_contracts_with_features(registry, &NightlyFeatures::all_enabled())
+}
+
+pub fn register_ltsdk_contracts_with_features(
     registry: &InMemoryHostContractRegistry,
     nightly: &NightlyFeatures,
 ) -> Result<(), VmError> {

@@ -1,4 +1,4 @@
-use ltsdk::{LtsdkRuntime, LtsdkRuntimeOptions};
+use ltsdk::{LtsdkRuntime, LtsdkRuntimeOptions, nightly::NightlyFeatures};
 use std::env;
 use std::error::Error;
 use std::fs;
@@ -35,7 +35,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
 
     let generated_dir = dist_dir.join("generated");
-    let runtime = LtsdkRuntime::new(LtsdkRuntimeOptions::new(dist_dir.join(".ltsdk-cache")))?;
+    let runtime = LtsdkRuntime::new(
+        LtsdkRuntimeOptions::new(dist_dir.join(".ltsdk-cache"))
+            .with_nightly_features(NightlyFeatures::all_enabled()),
+    )?;
     runtime.write_sdk_files(&generated_dir)?;
     runtime.shutdown()?;
 
