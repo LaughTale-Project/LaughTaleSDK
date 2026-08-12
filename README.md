@@ -114,6 +114,17 @@ register its RustTS contracts or install/start its native hooks, workers, prelud
 polling. Generated SDK declarations still include experimental APIs so mods can be authored
 against builds where the corresponding switch is enabled.
 
+### FX RGBA diagnostic mod
+
+The `examples/typescript/fx_rgba_color` mod exposes `fx.setRGBAColor` through an overlay with
+effect-ID and RGBA controls. Enable `nightly.fx_enable`, install the example, apply effect `2830`
+for the local player, and inspect `plugins/sdk/ltsdk2.log` for `fx_rgba` entries.
+
+The current safe prototype identifies matching aura updates and records a bounded 64-byte
+snapshot through the loader memory API. It deliberately reports that the layout is unvalidated
+and performs no RGBA memory write. The captured log is the evidence required to validate a named
+game-build layout before enabling actual recoloring.
+
 ## Contributing and security
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the Windows validation and memory-hook rules.
