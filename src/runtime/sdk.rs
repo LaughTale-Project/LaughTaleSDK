@@ -1,3 +1,4 @@
+use crate::nightly::NightlyFeatures;
 use rustts::VmError;
 use std::fs;
 use std::path::Path;
@@ -47,66 +48,85 @@ __ltsdkOverlay.onAction = handler => __ltsdkOnAction(action => {{
     )
 }
 
-pub(super) fn enhance_generated_sdk(output_dir: &Path) -> Result<(), VmError> {
+pub(super) fn enhance_generated_sdk(
+    output_dir: &Path,
+    nightly: &NightlyFeatures,
+) -> Result<(), VmError> {
     let declarations_path = output_dir.join("rustts.d.ts");
     let sdk_path = output_dir.join("rustts.sdk.ts");
 
-    let declarations = replace_required(
-        fs::read_to_string(&declarations_path)?,
-        HANDLE_TYPE,
-        ENHANCED_HANDLE_TYPE,
-        "rank counter declaration",
-    )?;
-    let declarations = replace_required(
-        declarations,
-        "  export function registerTab(input: OverlayRegisterTabInput): OverlayMutationOutput;",
-        "  export function registerTab(tab: OverlayTab): OverlayMutationOutput;",
-        "overlay.registerTab declaration",
-    )?;
-    let declarations = replace_required(
-        declarations,
-        "  export function unregisterTab(input: OverlayUnregisterTabInput): OverlayMutationOutput;",
-        "  export function unregisterTab(tabId: string): OverlayMutationOutput;",
-        "overlay.unregisterTab declaration",
-    )?;
-    let declarations = replace_required(
-        declarations,
-        "  export function add(input: FxAddInput): FxAddOutput;",
-        "  export function add(name: string, config: FxEffectInput): FxAddOutput;",
-        "fx.add declaration",
-    )?;
+    let mut declarations = fs::read_to_string(&declarations_path)?;
+    if nightly.enabled("rank") {
+        declarations = replace_required(
+            declarations,
+            HANDLE_TYPE,
+            ENHANCED_HANDLE_TYPE,
+            "rank counter declaration",
+        )?;
+    }
+    if nightly.enabled("overlay") {
+        declarations = replace_required(
+            declarations,
+            "  export function registerTab(input: OverlayRegisterTabInput): OverlayMutationOutput;",
+            "  export function registerTab(tab: OverlayTab): OverlayMutationOutput;",
+            "overlay.registerTab declaration",
+        )?;
+        declarations = replace_required(
+            declarations,
+            "  export function unregisterTab(input: OverlayUnregisterTabInput): OverlayMutationOutput;",
+            "  export function unregisterTab(tabId: string): OverlayMutationOutput;",
+            "overlay.unregisterTab declaration",
+        )?;
+    }
+    if nightly.enabled("fx") {
+        declarations = replace_required(
+            declarations,
+            "  export function add(input: FxAddInput): FxAddOutput;",
+            "  export function add(name: string, config: FxEffectInput): FxAddOutput;",
+            "fx.add declaration",
+        )?;
+    }
     fs::write(declarations_path, declarations)?;
 
-    let sdk = replace_required(
-        fs::read_to_string(&sdk_path)?,
-        HANDLE_TYPE,
-        ENHANCED_HANDLE_TYPE,
-        "rank counter SDK type",
-    )?;
-    let sdk = replace_required(
-        sdk,
-        "  registerTab(input: OverlayRegisterTabInput): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.registerTab\", input);\n  },",
-        "  registerTab(tab: OverlayTab): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.registerTab\", { owner: \"__generated_sdk__\", tab });\n  },",
-        "overlay.registerTab SDK wrapper",
-    )?;
-    let sdk = replace_required(
-        sdk,
-        "  unregisterTab(input: OverlayUnregisterTabInput): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.unregisterTab\", input);\n  },",
-        "  unregisterTab(tabId: string): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.unregisterTab\", { owner: \"__generated_sdk__\", tabId });\n  },",
-        "overlay.unregisterTab SDK wrapper",
-    )?;
-    let sdk = replace_required(
-        sdk,
-        "  add(input: FxAddInput): FxAddOutput {\n    return __hostCall<FxAddOutput>(\"fx.add\", input);\n  },",
-        "  add(name: string, config: FxEffectInput): FxAddOutput {\n    return __hostCall<FxAddOutput>(\"fx.add\", [name, config]);\n  },",
-        "fx.add SDK wrapper",
-    )?;
-    let sdk = replace_required(
-        sdk,
-        "  createCounter(input: RankCounterCreateInput): RankCounterHandle {\n    return __hostCall<RankCounterHandle>(\"rank.createCounter\", input);\n  },",
-        "  createCounter(input: RankCounterCreateInput): RankCounterHandle {\n    const counter = __hostCall<RankCounterHandle>(\"rank.createCounter\", input);\n    Object.defineProperties(counter, {\n      useRequirements: { enumerable: false, value: (requirements: RankRequirements) => __hostCall<RankCounterMutationOutput>(\"rank.counter.useRequirements\", { counter, requirements }) },\n      current: { enumerable: false, value: () => __hostCall<RankCounterMutationOutput>(\"rank.counter.current\", { counter }) },\n    });\n    return counter;\n  },",
-        "rank.createCounter SDK wrapper",
-    )?;
+    let mut sdk = fs::read_to_string(&sdk_path)?;
+    if nightly.enabled("rank") {
+        sdk = replace_required(
+            sdk,
+            HANDLE_TYPE,
+            ENHANCED_HANDLE_TYPE,
+            "rank counter SDK type",
+        )?;
+    }
+    if nightly.enabled("overlay") {
+        sdk = replace_required(
+            sdk,
+            "  registerTab(input: OverlayRegisterTabInput): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.registerTab\", input);\n  },",
+            "  registerTab(tab: OverlayTab): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.registerTab\", { owner: \"__generated_sdk__\", tab });\n  },",
+            "overlay.registerTab SDK wrapper",
+        )?;
+        sdk = replace_required(
+            sdk,
+            "  unregisterTab(input: OverlayUnregisterTabInput): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.unregisterTab\", input);\n  },",
+            "  unregisterTab(tabId: string): OverlayMutationOutput {\n    return __hostCall<OverlayMutationOutput>(\"overlay.unregisterTab\", { owner: \"__generated_sdk__\", tabId });\n  },",
+            "overlay.unregisterTab SDK wrapper",
+        )?;
+    }
+    if nightly.enabled("fx") {
+        sdk = replace_required(
+            sdk,
+            "  add(input: FxAddInput): FxAddOutput {\n    return __hostCall<FxAddOutput>(\"fx.add\", input);\n  },",
+            "  add(name: string, config: FxEffectInput): FxAddOutput {\n    return __hostCall<FxAddOutput>(\"fx.add\", [name, config]);\n  },",
+            "fx.add SDK wrapper",
+        )?;
+    }
+    if nightly.enabled("rank") {
+        sdk = replace_required(
+            sdk,
+            "  createCounter(input: RankCounterCreateInput): RankCounterHandle {\n    return __hostCall<RankCounterHandle>(\"rank.createCounter\", input);\n  },",
+            "  createCounter(input: RankCounterCreateInput): RankCounterHandle {\n    const counter = __hostCall<RankCounterHandle>(\"rank.createCounter\", input);\n    Object.defineProperties(counter, {\n      useRequirements: { enumerable: false, value: (requirements: RankRequirements) => __hostCall<RankCounterMutationOutput>(\"rank.counter.useRequirements\", { counter, requirements }) },\n      current: { enumerable: false, value: () => __hostCall<RankCounterMutationOutput>(\"rank.counter.current\", { counter }) },\n    });\n    return counter;\n  },",
+            "rank.createCounter SDK wrapper",
+        )?;
+    }
     fs::write(sdk_path, sdk)?;
     Ok(())
 }

@@ -12,6 +12,7 @@ use crate::diagnostics;
 use crate::discovery::{DiscoveredMod, DiscoveryOutput, ModDiscovery};
 use crate::game;
 use crate::manifest::{ModLoadError, ModManifest};
+use crate::nightly::NightlyFeatures;
 use rustts::{
     RustTs, ScriptRetentionPolicy, ScriptSnapshot, VmError, VmOptions, VmProcessMemoryStats,
     VmQuickJsMemoryStats, VmStats,
@@ -25,6 +26,7 @@ pub struct LtsdkRuntimeOptions {
     pub worker_threads: usize,
     pub max_scripts_per_worker: usize,
     pub discovery_cache_dir: PathBuf,
+    pub nightly_features: NightlyFeatures,
 }
 
 impl LtsdkRuntimeOptions {
@@ -35,7 +37,14 @@ impl LtsdkRuntimeOptions {
             worker_threads: 1,
             max_scripts_per_worker: 512,
             discovery_cache_dir: PathBuf::new(),
+            nightly_features: NightlyFeatures::all_enabled(),
         }
+    }
+
+    #[must_use]
+    pub fn with_nightly_features(mut self, nightly_features: NightlyFeatures) -> Self {
+        self.nightly_features = nightly_features;
+        self
     }
 
     #[must_use]
@@ -49,6 +58,7 @@ impl LtsdkRuntimeOptions {
 pub struct LtsdkRuntime {
     vm: RustTs,
     discovery_cache_dir: PathBuf,
+    nightly_features: NightlyFeatures,
 }
 
 impl LtsdkRuntime {
@@ -65,10 +75,11 @@ impl LtsdkRuntime {
             max_scripts_per_worker: options.max_scripts_per_worker,
             ..VmOptions::default()
         })?;
-        register_ltsdk_contracts(vm.registry())?;
+        register_ltsdk_contracts(vm.registry(), &options.nightly_features)?;
         Ok(Self {
             vm,
             discovery_cache_dir,
+            nightly_features: options.nightly_features,
         })
     }
 
@@ -153,7 +164,7 @@ impl LtsdkRuntime {
                     .vm
                     .load_script_with_policy(
                         id.clone(),
-                        with_mod_prelude(&source, &id),
+                        with_mod_prelude(&source, &id, &self.nightly_features),
                         ScriptRetentionPolicy::DemountWhenIdle,
                     )
                     .map_err(|source| ModLoadError::LoadScript { id, source }),
@@ -239,7 +250,7 @@ impl LtsdkRuntime {
     pub fn write_sdk_files(&self, output_dir: impl AsRef<Path>) -> Result<(), VmError> {
         let output_dir = output_dir.as_ref();
         self.vm.registry().write_sdk_files(output_dir)?;
-        sdk::enhance_generated_sdk(output_dir)
+        sdk::enhance_generated_sdk(output_dir, &self.nightly_features)
     }
 
     pub fn emit_player_character_changed(
@@ -303,20 +314,30 @@ impl LtsdkRuntime {
     ) -> Result<ScriptSnapshot, VmError> {
         let wrapper_path = wrapper_entry_path(entry_path, &id)?;
         let source = fs::read_to_string(entry_path).map_err(VmError::from)?;
-        fs::write(&wrapper_path, with_mod_prelude(&source, &id)).map_err(VmError::from)?;
+        fs::write(
+            &wrapper_path,
+            with_mod_prelude(&source, &id, &self.nightly_features),
+        )
+        .map_err(VmError::from)?;
         let result = self.vm.load_script_project(id, &wrapper_path);
         let _ = fs::remove_file(&wrapper_path);
         result
     }
 }
 
-fn with_mod_prelude(source: &str, mod_id: &str) -> String {
-    format!(
-        "{}\n{}\n{}\n{source}",
-        sdk::RANK_PRELUDE,
-        sdk::FX_PRELUDE,
-        sdk::overlay_prelude(mod_id)
-    )
+fn with_mod_prelude(source: &str, mod_id: &str, nightly: &NightlyFeatures) -> String {
+    let mut sections = Vec::new();
+    if nightly.enabled("rank") {
+        sections.push(sdk::RANK_PRELUDE.to_string());
+    }
+    if nightly.enabled("fx") {
+        sections.push(sdk::FX_PRELUDE.to_string());
+    }
+    if nightly.enabled("overlay") {
+        sections.push(sdk::overlay_prelude(mod_id));
+    }
+    sections.push(source.to_string());
+    sections.join("\n")
 }
 
 fn wrapper_entry_path(entry_path: &Path, id: &str) -> Result<PathBuf, VmError> {

@@ -3,6 +3,7 @@ use crate::{
     diagnostics,
     fx::{self, FxAuraPlan, FxTarget},
 };
+use ltsdk_macros::nightly;
 use rustts::{HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError};
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +36,7 @@ pub struct FxAddOutput {
     pub reason: Option<String>,
 }
 
+#[nightly(feature = "fx")]
 pub struct FxAdd;
 
 impl HostContract for FxAdd {
@@ -98,6 +100,7 @@ pub struct FxClearOutput {
     pub reason: Option<String>,
 }
 
+#[nightly(feature = "fx")]
 pub struct FxClear;
 
 impl HostContract for FxClear {
@@ -155,6 +158,7 @@ pub struct FxSetAuraOutput {
     pub reason: Option<String>,
 }
 
+#[nightly(feature = "fx")]
 pub struct FxSetAura;
 
 impl HostContract for FxSetAura {
@@ -230,6 +234,7 @@ pub struct FxDisableAuraOutput {
     pub reason: Option<String>,
 }
 
+#[nightly(feature = "fx")]
 pub struct FxDisableAura;
 
 impl HostContract for FxDisableAura {

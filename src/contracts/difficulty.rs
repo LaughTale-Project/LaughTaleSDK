@@ -1,3 +1,4 @@
+use ltsdk_macros::nightly;
 use rustts::{
     HostCallback, HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError,
 };
@@ -22,6 +23,7 @@ pub struct DifficultyCurrentOutput {
     pub current: Option<DifficultySnapshot>,
 }
 
+#[nightly(feature = "difficulty")]
 pub struct DifficultyCurrent;
 
 impl HostContract for DifficultyCurrent {
@@ -60,6 +62,7 @@ pub struct DifficultyChangedPayload {
     pub current: DifficultyId,
 }
 
+#[nightly(feature = "difficulty")]
 pub struct DifficultyChanged;
 
 impl HostContract for DifficultyChanged {
