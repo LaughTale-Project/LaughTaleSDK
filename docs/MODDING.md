@@ -95,6 +95,41 @@ game.onTick(event => {
 The runtime log is written next to the SDK DLL, normally at
 `OPPW4/plugins/sdk/ltsdk2.log`. Search it for `accepted`, `rejected`, and `failed`.
 
+## Dialogue speed
+
+Set a timer multiplier from TypeScript. `1` is the normal speed, `2` is twice as fast,
+and `0` enables the instant behavior from the legacy Fast Dialogue table:
+
+```ts
+import { dialogue, log } from "oppw4";
+
+const result = dialogue.speed({ speed: 2 });
+if (!result.accepted) {
+  log.warn({ message: `Dialogue speed unavailable: ${result.reason ?? "unknown error"}` });
+}
+```
+
+Call `dialogue.disable({})` to restore the original instructions. The signatures are checked
+against the tested OPPW4 build before any memory patch is applied.
+
+The complete TypeScript example in `examples/typescript/dialogue_speed` also registers a
+`Dialogue` tab in the F10 debug window, so the multiplier can be changed without reloading
+the mod.
+
+## FPS target
+
+The FPS unlocker can be configured from TypeScript instead of forcing a fixed `120`:
+
+```ts
+import { fps } from "oppw4";
+
+fps.set({ fps: 144 });
+fps.disable({});
+```
+
+See `examples/typescript/fps_limit` for a debug-window slider that changes the target at
+runtime.
+
 ## Start from an example
 
 The `examples/typescript/` directory contains working templates. Copy one into your

@@ -1,0 +1,4 @@
+id = "dialogue_speed_ltsdk2"
+name = "Dialogue Speed - LTSDK 2.0"
+version = "0.1.0"
+entry = "main.ts"

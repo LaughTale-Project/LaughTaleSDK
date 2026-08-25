@@ -75,6 +75,14 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(sdk.contains("clear(input: string): FxClearOutput"));
     assert!(sdk.contains("setAura(input: FxSetAuraInput): FxSetAuraOutput"));
     assert!(sdk.contains("disableAura(input: FxDisableAuraInput): FxDisableAuraOutput"));
+    assert!(sdk.contains("export const fps = {"));
+    assert!(sdk.contains("set(input: FpsSetInput): FpsOutput"));
+    assert!(sdk.contains("disable(input: FpsDisableInput): FpsOutput"));
+    assert!(sdk.contains("current(input: FpsCurrentInput): FpsOutput"));
+    assert!(sdk.contains("export const dialogue = {"));
+    assert!(sdk.contains("speed(input: DialogueSpeedInput): DialogueOutput"));
+    assert!(sdk.contains("disable(input: DialogueDisableInput): DialogueOutput"));
+    assert!(sdk.contains("current(input: DialogueCurrentInput): DialogueOutput"));
     assert!(sdk.contains("export const game = {"));
     assert!(sdk.contains("onTick(handler: HostEventHandler<\"game.tick\">): void"));
     assert!(sdk.contains("return __ctx.on(\"game.tick\", handler);"));
@@ -116,6 +124,12 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(
         dts.contains("export function disableAura(input: FxDisableAuraInput): FxDisableAuraOutput")
     );
+    assert!(dts.contains("declare namespace dialogue"));
+    assert!(dts.contains("export function speed(input: DialogueSpeedInput): DialogueOutput"));
+    assert!(dts.contains("export function disable(input: DialogueDisableInput): DialogueOutput"));
+    assert!(dts.contains("declare namespace fps"));
+    assert!(dts.contains("export function set(input: FpsSetInput): FpsOutput"));
+    assert!(dts.contains("export function disable(input: FpsDisableInput): FpsOutput"));
     assert!(dts.contains("declare namespace rdb"));
     assert!(dts.contains("export function replace(input: RdbReplaceInput): RdbReplaceOutput"));
     assert!(dts.contains("declare namespace payload"));

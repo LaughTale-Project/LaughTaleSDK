@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CheatTable CheatEngineTableVersion="42">
+  <CheatEntries>
+    <CheatEntry>
+      <ID>770</ID>
+      <Description>"Special Move Cutscene Skip"</Description>
+      <VariableType>Auto Assembler Script</VariableType>
+      <AssemblerScript>[ENABLE]
+
+aobscanmodule(SpecialMoveCutscene,OPPW4.exe,0F 87 59 01 00 00 BE) // should be unique
+
+SpecialMoveCutscene:
+  db E9 5A 01 00 00 90
+return:
+registersymbol(SpecialMoveCutscene)
+
+[DISABLE]
+
+SpecialMoveCutscene:
+  db 0F 87 59 01 00 00
+
+unregistersymbol(SpecialMoveCutscene)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+125DDB8
+
+OPPW4.exe+125DD94: 74 1F                 - je OPPW4.exe+125DDB5
+OPPW4.exe+125DD96: 41 8B 4E 20           - mov ecx,[r14+20]
+OPPW4.exe+125DD9A: 0F 57 C9              - xorps xmm1,xmm1
+OPPW4.exe+125DD9D: 8B 40 20              - mov eax,[rax+20]
+OPPW4.exe+125DDA0: 0F 57 C0              - xorps xmm0,xmm0
+OPPW4.exe+125DDA3: F3 48 0F 2A C9        - cvtsi2ss xmm1,rcx
+OPPW4.exe+125DDA8: F3 48 0F 2A C0        - cvtsi2ss xmm0,rax
+OPPW4.exe+125DDAD: F3 0F 5C C8           - subss xmm1,xmm0
+OPPW4.exe+125DDB1: F3 0F 58 F1           - addss xmm6,xmm1
+OPPW4.exe+125DDB5: 0F 2F F7              - comiss xmm6,xmm7
+// ---------- INJECTING HERE ----------
+OPPW4.exe+125DDB8: 0F 87 59 01 00 00     - ja OPPW4.exe+125DF17
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+125DDBE: BE 01 00 00 00        - mov esi,00000001
+OPPW4.exe+125DDC3: 45 85 FF              - test r15d,r15d
+OPPW4.exe+125DDC6: 0F 84 4B 01 00 00     - je OPPW4.exe+125DF17
+OPPW4.exe+125DDCC: 8B 97 98 05 00 00     - mov edx,[rdi+00000598]
+OPPW4.exe+125DDD2: 48 8B 0D CF C5 BB 00  - mov rcx,[OPPW4.exe+1E1A3A8]
+OPPW4.exe+125DDD9: E8 52 0A F0 FE        - call OPPW4.exe+15E830
+OPPW4.exe+125DDDE: 48 8B C8              - mov rcx,rax
+OPPW4.exe+125DDE1: E8 1A B9 0C 00        - call OPPW4.exe+1329700
+OPPW4.exe+125DDE6: 48 8B C8              - mov rcx,rax
+OPPW4.exe+125DDE9: 48 85 C0              - test rax,rax
+}
+</AssemblerScript>
+    </CheatEntry>
+  </CheatEntries>
+  <UserdefinedSymbols/>
+</CheatTable>

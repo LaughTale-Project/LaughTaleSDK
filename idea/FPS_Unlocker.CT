@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CheatTable CheatEngineTableVersion="45">
+  <CheatEntries>
+    <CheatEntry>
+      <ID>978</ID>
+      <Description>"FPS"</Description>
+      <VariableType>Auto Assembler Script</VariableType>
+      <AssemblerScript>[ENABLE]
+
+aobscanmodule(FPS,OPPW4.exe,41 89 44 24 30) // should be unique
+alloc(newmem,$100,FPS)
+label(code)
+label(return)
+
+newmem:
+
+code:
+  mov [r12+30],eax
+  mov [r12+30],#120
+  jmp return
+
+FPS:
+  jmp newmem
+return:
+registersymbol(FPS)
+
+[DISABLE]
+
+FPS:
+  db 41 89 44 24 30
+
+unregistersymbol(FPS)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+9452D3
+
+OPPW4.exe+9452AD: 74 19                    - je OPPW4.exe+9452C8
+OPPW4.exe+9452AF: 45 39 B5 A8 00 00 00     - cmp [r13+000000A8],r14d
+OPPW4.exe+9452B6: 75 0C                    - jne OPPW4.exe+9452C4
+OPPW4.exe+9452B8: 41 8B 4C 24 30           - mov ecx,[r12+30]
+OPPW4.exe+9452BD: 41 89 8D A8 00 00 00     - mov [r13+000000A8],ecx
+OPPW4.exe+9452C4: 8B 00                    - mov eax,[rax]
+OPPW4.exe+9452C6: EB 0B                    - jmp OPPW4.exe+9452D3
+OPPW4.exe+9452C8: 41 8B 85 A8 00 00 00     - mov eax,[r13+000000A8]
+OPPW4.exe+9452CF: 85 C0                    - test eax,eax
+OPPW4.exe+9452D1: 74 05                    - je OPPW4.exe+9452D8
+// ---------- INJECTING HERE ----------
+OPPW4.exe+9452D3: 41 89 44 24 30           - mov [r12+30],eax
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+9452D8: 41 0F B6 85 AC 00 00 00  - movzx eax,byte ptr [r13+000000AC]
+OPPW4.exe+9452E0: 88 45 81                 - mov [rbp-7F],al
+OPPW4.exe+9452E3: 41 8B 85 94 00 00 00     - mov eax,[r13+00000094]
+OPPW4.exe+9452EA: 85 C0                    - test eax,eax
+OPPW4.exe+9452EC: 74 28                    - je OPPW4.exe+945316
+OPPW4.exe+9452EE: 49 8D 5D 30              - lea rbx,[r13+30]
+OPPW4.exe+9452F2: 8B F0                    - mov esi,eax
+OPPW4.exe+9452F4: 48 8B 0B                 - mov rcx,[rbx]
+OPPW4.exe+9452F7: 48 85 C9                 - test rcx,rcx
+OPPW4.exe+9452FA: 74 10                    - je OPPW4.exe+94530C
+}
+</AssemblerScript>
+    </CheatEntry>
+  </CheatEntries>
+  <UserdefinedSymbols/>
+</CheatTable>

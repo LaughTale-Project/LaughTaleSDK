@@ -1,0 +1,3624 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CheatTable CheatEngineTableVersion="45">
+  <CheatEntries>
+    <CheatEntry>
+      <ID>0</ID>
+      <Description>"Fast Dialogue Mod (Old Patch)"</Description>
+      <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+      <GroupHeader>1</GroupHeader>
+      <CheatEntries>
+        <CheatEntry>
+          <ID>647</ID>
+          <Description>"Fast Dialogue"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(Conversation,OPPW4.exe,89 8E 70 02 00 00 48 8B 05 * * * * 48 8B 48 18 48 8B 41 60 8B 88 * * * * 89 8E 74 02 00 00) // should be unique
+label(return)
+
+
+Conversation:
+  db 90 90 90 90 90 90
+
+Conversation+1B:
+  db 90 90 90 90 90 90
+
+return:
+registersymbol(Conversation)
+
+[DISABLE]
+
+Conversation:
+  db 89 8E 70 02 00 00
+
+Conversation+1B:
+   db 89 8E 74 02 00 00
+unregistersymbol(Conversation)
+
+</AssemblerScript>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>654</ID>
+          <Description>"Fast System Dialogue"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(SystemTimer,OPPW4.exe,F3 41 0F 11 8D 70 02 00 00) // should be unique
+label(return)
+
+
+SystemTimer:
+  db 90 90 90 90 90 90 90 90 90
+
+return:
+registersymbol(SystemTimer)
+
+[DISABLE]
+
+SystemTimer:
+  db F3 41 0F 11 8D 70 02 00 00
+
+unregistersymbol(SystemTimer)
+dealloc(newmem)
+
+
+</AssemblerScript>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>719</ID>
+          <Description>"System Skip 1"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(SystemSkip1,OPPW4.exe,41 89 85 74 02 00 00) // should be unique
+label(return)
+
+SystemSkip1:
+  db 90 90 90 90 90 90 90
+
+return:
+registersymbol(SystemSkip1)
+
+[DISABLE]
+
+SystemSkip1:
+  db 41 89 85 74 02 00 00
+
+unregistersymbol(SystemSkip1)
+
+</AssemblerScript>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>701</ID>
+          <Description>"Register Mission ID"</Description>
+          <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(MissionID,OPPW4.exe,0F B7 87 04 01 00 00) // should be unique
+alloc(newmem,$100,MissionID)
+label(code)
+label(return)
+label(MissionIDStore)
+registersymbol(MissionIDStore)
+
+newmem:
+
+code:
+  movzx eax,word ptr [rdi+00000104]
+  mov [MissionIDStore],ax
+  jmp return
+
+MissionIDStore:
+  dw 0
+
+MissionID:
+  jmp newmem
+  nop 2
+return:
+registersymbol(MissionID)
+
+[DISABLE]
+
+MissionID:
+  db 0F B7 87 04 01 00 00
+
+unregistersymbol(MissionIDStore)
+unregistersymbol(MissionID)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1302C4F
+
+OPPW4.exe+1302C21: 48 8B 87 E0 00 00 00           - mov rax,[rdi+000000E0]
+OPPW4.exe+1302C28: F6 40 30 20                    - test byte ptr [rax+30],20
+OPPW4.exe+1302C2C: 76 69                          - jna OPPW4.exe+1302C97
+OPPW4.exe+1302C2E: 8B 40 0C                       - mov eax,[rax+0C]
+OPPW4.exe+1302C31: 83 F8 01                       - cmp eax,01
+OPPW4.exe+1302C34: 75 43                          - jne OPPW4.exe+1302C79
+OPPW4.exe+1302C36: C7 87 D0 00 00 00 07 00 00 00  - mov [rdi+000000D0],00000007
+OPPW4.exe+1302C40: 48 8B 05 29 C7 AF 00           - mov rax,[OPPW4.exe+1DFF370]
+OPPW4.exe+1302C47: 48 8B 48 18                    - mov rcx,[rax+18]
+OPPW4.exe+1302C4B: 48 8B 51 18                    - mov rdx,[rcx+18]
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1302C4F: 0F B7 87 04 01 00 00           - movzx eax,word ptr [rdi+00000104]
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1302C56: 66 89 42 10                    - mov [rdx+10],ax
+OPPW4.exe+1302C5A: 48 8B 05 0F C7 AF 00           - mov rax,[OPPW4.exe+1DFF370]
+OPPW4.exe+1302C61: 48 8B 48 18                    - mov rcx,[rax+18]
+OPPW4.exe+1302C65: 48 8B 41 08                    - mov rax,[rcx+08]
+OPPW4.exe+1302C69: 48 8B 51 18                    - mov rdx,[rcx+18]
+OPPW4.exe+1302C6D: 0F B6 40 10                    - movzx eax,byte ptr [rax+10]
+OPPW4.exe+1302C71: 88 42 16                       - mov [rdx+16],al
+OPPW4.exe+1302C74: E9 A4 0A 00 00                 - jmp OPPW4.exe+130371D
+OPPW4.exe+1302C79: 83 F8 02                       - cmp eax,02
+OPPW4.exe+1302C7C: 0F 85 9B 0A 00 00              - jne OPPW4.exe+130371D
+}
+</AssemblerScript>
+          <CheatEntries>
+            <CheatEntry>
+              <ID>848</ID>
+              <Description>"Register Mission ID Treasure Log"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(MissionID2,OPPW4.exe,89 87 04 01 00 00 48 8B 87) // should be unique
+alloc(newmem,$100,MissionID2)
+label(code)
+label(return)
+
+newmem:
+
+code:
+  mov [rdi+00000104],eax
+  mov [MissionIDStore],ax
+  jmp return
+
+MissionID2:
+  jmp newmem
+  nop
+return:
+registersymbol(MissionID2)
+
+[DISABLE]
+
+MissionID2:
+  db 89 87 04 01 00 00
+
+unregistersymbol(MissionID2)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1309E6B
+
+OPPW4.exe+1309E36: 48 8B 0D 1B 90 B1 00  - mov rcx,[OPPW4.exe+1E22E58]
+OPPW4.exe+1309E3D: 48 85 C9              - test rcx,rcx
+OPPW4.exe+1309E40: 74 06                 - je OPPW4.exe+1309E48
+OPPW4.exe+1309E42: 89 81 68 02 00 00     - mov [rcx+00000268],eax
+OPPW4.exe+1309E48: 48 8B 8F F0 00 00 00  - mov rcx,[rdi+000000F0]
+OPPW4.exe+1309E4F: F6 41 30 20           - test byte ptr [rcx+30],20
+OPPW4.exe+1309E53: 0F 86 A8 00 00 00     - jbe OPPW4.exe+1309F01
+OPPW4.exe+1309E59: 48 8B 81 B0 00 00 00  - mov rax,[rcx+000000B0]
+OPPW4.exe+1309E60: 8B 90 0C 01 00 00     - mov edx,[rax+0000010C]
+OPPW4.exe+1309E66: E8 75 92 1E 00        - call OPPW4.exe+14F30E0
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1309E6B: 89 87 04 01 00 00     - mov [rdi+00000104],eax
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1309E71: 48 8B 87 F0 00 00 00  - mov rax,[rdi+000000F0]
+OPPW4.exe+1309E78: 48 63 50 0C           - movsxd  rdx,dword ptr [rax+0C]
+OPPW4.exe+1309E7C: 81 FA F9 00 00 00     - cmp edx,000000F9
+OPPW4.exe+1309E82: 0F 87 85 FB FF FF     - ja OPPW4.exe+1309A0D
+OPPW4.exe+1309E88: 48 8B 05 B1 04 B1 00  - mov rax,[OPPW4.exe+1E1A340]
+OPPW4.exe+1309E8F: 48 8B 48 18           - mov rcx,[rax+18]
+OPPW4.exe+1309E93: 48 8B 41 10           - mov rax,[rcx+10]
+OPPW4.exe+1309E97: 66 89 50 2E           - mov [rax+2E],dx
+OPPW4.exe+1309E9B: 48 8B 05 9E 04 B1 00  - mov rax,[OPPW4.exe+1E1A340]
+OPPW4.exe+1309EA2: 48 8B 48 18           - mov rcx,[rax+18]
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>694</ID>
+              <Description>"Pica Fix"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(AnimationSpeedPica,OPPW4.exe,F3 41 0F 11 0A 48 8B 56) // should be unique
+alloc(newmem,$100,AnimationSpeedPica)
+label(code)
+label(return)
+label(AnimCheck)
+label(AnimEdit)
+registersymbol(AnimCheck)
+label(PopCode)
+
+newmem:
+
+code:
+  movss [r10],xmm1
+  pushfq
+  cmp word ptr [MissionIDStore],#22
+  jne PopCode
+  movss [AnimCheck],xmm1
+  cmp [AnimCheck],(float)0.11
+  jle AnimEdit
+  jmp PopCode
+
+AnimEdit:
+  mov [r10],3F800000
+  jmp PopCode
+
+PopCode:
+  popfq
+  jmp return
+
+AnimCheck:
+  dd (float)1.0
+
+AnimationSpeedPica:
+  jmp newmem
+return:
+registersymbol(AnimationSpeedPica)
+
+[DISABLE]
+
+AnimationSpeedPica:
+  db F3 41 0F 11 0A
+
+unregistersymbol(AnimCheck)
+unregistersymbol(AnimationSpeedPica)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+11908D4
+
+OPPW4.exe+11908B3: 0F 95 C0              - setne al
+OPPW4.exe+11908B6: 85 C0                 - test eax,eax
+OPPW4.exe+11908B8: 0F 84 54 01 00 00     - je OPPW4.exe+1190A12
+OPPW4.exe+11908BE: 0F 28 CB              - movaps xmm1,xmm3
+OPPW4.exe+11908C1: 4D 85 C0              - test r8,r8
+OPPW4.exe+11908C4: 74 0E                 - je OPPW4.exe+11908D4
+OPPW4.exe+11908C6: 49 8B 40 10           - mov rax,[r8+10]
+OPPW4.exe+11908CA: 48 85 C0              - test rax,rax
+OPPW4.exe+11908CD: 74 05                 - je OPPW4.exe+11908D4
+OPPW4.exe+11908CF: F3 0F 10 48 14        - movss xmm1,[rax+14]
+// ---------- INJECTING HERE ----------
+OPPW4.exe+11908D4: F3 41 0F 11 0A        - movss [r10],xmm1
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+11908D9: 48 8B 56 50           - mov rdx,[rsi+50]
+OPPW4.exe+11908DD: 48 85 D2              - test rdx,rdx
+OPPW4.exe+11908E0: 0F 84 D9 00 00 00     - je OPPW4.exe+11909BF
+OPPW4.exe+11908E6: 48 8B 4A 10           - mov rcx,[rdx+10]
+OPPW4.exe+11908EA: 48 8B 42 08           - mov rax,[rdx+08]
+OPPW4.exe+11908EE: 4C 8B 0D 1B EB C6 00  - mov r9,[OPPW4.exe+1DFF410]
+OPPW4.exe+11908F5: 48 C1 E8 34           - shr rax,34
+OPPW4.exe+11908F9: 48 C1 E9 34           - shr rcx,34
+OPPW4.exe+11908FD: 0B C8                 - or ecx,eax
+OPPW4.exe+11908FF: 48 8B 02              - mov rax,[rdx]
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>700</ID>
+              <Description>"Gate Timer Fix"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(GateTimer,OPPW4.exe,F3 0F 11 40 10 72 04) // should be unique
+alloc(newmem,$100,GateTimer)
+label(code)
+label(return)
+label(GateCheck)
+registersymbol(GateCheck)
+label(GateEdit)
+label(popCode)
+
+newmem:
+
+code:
+  movss [rax+10],xmm0
+  pushfq
+  cmp word ptr [MissionIDStore],#9
+  jne popCode
+  comiss xmm0,[GateCheck]
+  jae GateEdit
+  jmp popCode
+
+GateEdit:
+  mov [rax+10],(float)60.0
+  jmp popCode
+
+popCode:
+  popfq
+  jmp return
+
+GateCheck:
+  dd (float)115
+
+GateTimer:
+  jmp newmem
+return:
+registersymbol(GateTimer)
+
+[DISABLE]
+
+GateTimer:
+  db F3 0F 11 40 10
+
+unregistersymbol(GateCheck)
+unregistersymbol(GateTimer)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+13689F6
+
+OPPW4.exe+13689D5: F3 0F 58 C2     - addss xmm0,xmm2
+OPPW4.exe+13689D9: F3 0F 11 40 10  - movss [rax+10],xmm0
+OPPW4.exe+13689DE: EB 21           - jmp OPPW4.exe+1368A01
+OPPW4.exe+13689E0: 83 F9 02        - cmp ecx,02
+OPPW4.exe+13689E3: 75 1C           - jne OPPW4.exe+1368A01
+OPPW4.exe+13689E5: F3 0F 10 40 10  - movss xmm0,[rax+10]
+OPPW4.exe+13689EA: 0F 2F C1        - comiss xmm0,xmm1
+OPPW4.exe+13689ED: 76 12           - jna OPPW4.exe+1368A01
+OPPW4.exe+13689EF: F3 0F 5C C2     - subss xmm0,xmm2
+OPPW4.exe+13689F3: 0F 2F C8        - comiss xmm1,xmm0
+// ---------- INJECTING HERE ----------
+OPPW4.exe+13689F6: F3 0F 11 40 10  - movss [rax+10],xmm0
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+13689FB: 72 04           - jb OPPW4.exe+1368A01
+OPPW4.exe+13689FD: 4C 89 50 0C     - mov [rax+0C],r10
+OPPW4.exe+1368A01: 48 83 C2 08     - add rdx,08
+OPPW4.exe+1368A05: 49 FF C0        - inc r8
+OPPW4.exe+1368A08: 4D 3B C1        - cmp r8,r9
+OPPW4.exe+1368A0B: 75 B3           - jne OPPW4.exe+13689C0
+OPPW4.exe+1368A0D: 48 8B 7F 18     - mov rdi,[rdi+18]
+OPPW4.exe+1368A11: 48 8B 5F 08     - mov rbx,[rdi+08]
+OPPW4.exe+1368A15: 48 8B 7F 10     - mov rdi,[rdi+10]
+OPPW4.exe+1368A19: 48 3B DF        - cmp rbx,rdi
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>715</ID>
+              <Description>"Dim Fix"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(BrightnessFix,OPPW4.exe,41 83 66 30 C5) // should be unique
+alloc(newmem,$100,BrightnessFix)
+label(code)
+label(return)
+
+newmem:
+  cmp word ptr [MissionIDStore],#6
+  je code
+  cmp r9,7FF
+  je return
+
+code:
+  and dword ptr [r14+30],-3B
+  jmp return
+
+BrightnessFix:
+  jmp newmem
+return:
+registersymbol(BrightnessFix)
+
+[DISABLE]
+
+BrightnessFix:
+  db 41 83 66 30 C5
+
+unregistersymbol(BrightnessFix)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1589183
+
+OPPW4.exe+1589157: 48 8B CB                 - mov rcx,rbx
+OPPW4.exe+158915A: E8 61 3A B6 FF           - call OPPW4.exe+10ECBC0
+OPPW4.exe+158915F: 49 83 86 08 02 00 00 FC  - add qword ptr [r14+00000208],-04
+OPPW4.exe+1589167: 48 8B C3                 - mov rax,rbx
+OPPW4.exe+158916A: 48 8B D8                 - mov rbx,rax
+OPPW4.exe+158916D: 49 3B 86 08 02 00 00     - cmp rax,[r14+00000208]
+OPPW4.exe+1589174: 75 CC                    - jne OPPW4.exe+1589142
+OPPW4.exe+1589176: 48 83 C7 04              - add rdi,04
+OPPW4.exe+158917A: 48 3B FE                 - cmp rdi,rsi
+OPPW4.exe+158917D: 0F 85 3D FF FF FF        - jne OPPW4.exe+15890C0
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1589183: 41 83 66 30 C5           - and dword ptr [r14+30],-3B
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1589188: 49 8B CE                 - mov rcx,r14
+OPPW4.exe+158918B: 41 83 4E 30 04           - or dword ptr [r14+30],04
+OPPW4.exe+1589190: 49 8B 06                 - mov rax,[r14]
+OPPW4.exe+1589193: FF 90 D8 00 00 00        - call qword ptr [rax+000000D8]
+OPPW4.exe+1589199: 49 8B 06                 - mov rax,[r14]
+OPPW4.exe+158919C: BA 01 00 00 00           - mov edx,00000001
+OPPW4.exe+15891A1: 49 8B CE                 - mov rcx,r14
+OPPW4.exe+15891A4: FF 90 58 01 00 00        - call qword ptr [rax+00000158]
+OPPW4.exe+15891AA: 49 8B 46 58              - mov rax,[r14+58]
+OPPW4.exe+15891AE: 4C 8B 7C 24 68           - mov r15,[rsp+68]
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>725</ID>
+              <Description>"System Skip 2"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(SystemSkip2Fixed,OPPW4.exe,41 89 85 74 02 00 00) // should be unique
+alloc(newmem,$100,SystemSkip2Fixed)
+label(code)
+label(return)
+
+newmem:
+  //cmp word ptr [MissionIDStore],#24
+  //je code
+  jmp return
+code:
+  mov [r13+00000274],eax
+  jmp return
+
+SystemSkip2Fixed:
+  jmp newmem
+  nop 2
+return:
+registersymbol(SystemSkip2Fixed)
+
+[DISABLE]
+
+SystemSkip2Fixed:
+  db 41 89 85 74 02 00 00
+
+unregistersymbol(SystemSkip2Fixed)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+13E1269
+
+SystemSkip1: 90                    - nop 
+OPPW4.exe+13E1256: 90                    - nop 
+OPPW4.exe+13E1257: 90                    - nop 
+OPPW4.exe+13E1258: 90                    - nop 
+OPPW4.exe+13E1259: 90                    - nop 
+OPPW4.exe+13E125A: 90                    - nop 
+OPPW4.exe+13E125B: 90                    - nop 
+OPPW4.exe+13E125C: E9 E3 00 00 00        - jmp OPPW4.exe+13E1344
+OPPW4.exe+13E1261: 45 33 C0              - xor r8d,r8d
+OPPW4.exe+13E1264: E8 87 02 00 00        - call OPPW4.exe+13E14F0
+// ---------- INJECTING HERE ----------
+OPPW4.exe+13E1269: 41 89 85 74 02 00 00  - mov [r13+00000274],eax
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+13E1270: E9 CF 00 00 00        - jmp OPPW4.exe+13E1344
+OPPW4.exe+13E1275: 41 B8 06 00 00 00     - mov r8d,00000006
+OPPW4.exe+13E127B: E8 70 02 00 00        - call OPPW4.exe+13E14F0
+SystemSkip3: 90                    - nop 
+OPPW4.exe+13E1281: 90                    - nop 
+OPPW4.exe+13E1282: 90                    - nop 
+OPPW4.exe+13E1283: 90                    - nop 
+OPPW4.exe+13E1284: 90                    - nop 
+OPPW4.exe+13E1285: 90                    - nop 
+OPPW4.exe+13E1286: 90                    - nop 
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>721</ID>
+              <Description>"System Skip 3"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(SystemSkip3,OPPW4.exe,41 89 85 74 02 00 00) // should be unique
+label(return)
+
+SystemSkip3:
+  db 90 90 90 90 90 90 90
+
+return:
+registersymbol(SystemSkip3)
+
+[DISABLE]
+
+SystemSkip3:
+  db 41 89 85 74 02 00 00
+
+unregistersymbol(SystemSkip3)
+
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>770</ID>
+              <Description>"Cutscene Skip"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(CutsceneSkip,OPPW4.exe,F3 0F 11 4E 34 0F) // should be unique
+alloc(newmem,$300,CutsceneSkip)
+label(code)
+label(return)
+label(CutsceneTimer)
+registersymbol(CutsceneTimer)
+label(CutsceneTimerStore)
+label(M14Fix)
+label(M5Fix)
+
+newmem:
+  //cmp word ptr [MissionIDStore],#14
+  //je M14Fix
+  cmp word ptr [MissionIDStore],#5
+  je M5Fix
+  movss [CutsceneTimerStore],xmm1
+  cmp [CutsceneTimerStore],(float)0.02
+  jl code
+  movss xmm1,[CutsceneTimer]
+
+code:
+  movss [rsi+34],xmm1
+  jmp return
+
+CutsceneTimer:
+  dd (float)0.00
+
+CutsceneTimer2:
+  dd (float)0.2
+
+CutsceneTimerStore:
+  dd (float)0
+
+M5Fix:
+  movss [CutsceneTimerStore],xmm1
+  cmp [CutsceneTimerStore],(float)0.21
+  jl code
+  movss xmm1,[CutsceneTimer2]
+
+M14Fix:
+  movss [CutsceneTimerStore],xmm1
+  cmp [CutsceneTimerStore],(float)1.8
+  jl code
+  cmp [CutsceneTimerStore],(float)0.21
+  jl code
+  movss xmm1,[CutsceneTimer]
+
+CutsceneSkip:
+  jmp newmem
+return:
+registersymbol(CutsceneSkip)
+
+[DISABLE]
+
+CutsceneSkip:
+  db F3 0F 11 4E 34
+
+unregistersymbol(CutsceneTimer)
+unregistersymbol(CutsceneSkip)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+13660C1
+
+OPPW4.exe+1366094: 83 3E 02                 - cmp dword ptr [rsi],02
+OPPW4.exe+1366097: 48 8B 5C 24 40           - mov rbx,[rsp+40]
+OPPW4.exe+136609C: 75 13                    - jne OPPW4.exe+13660B1
+OPPW4.exe+136609E: 0F 28 C6                 - movaps xmm0,xmm6
+OPPW4.exe+13660A1: F3 0F 58 86 70 BB 00 00  - addss xmm0,[rsi+0000BB70]
+OPPW4.exe+13660A9: F3 0F 11 86 70 BB 00 00  - movss [rsi+0000BB70],xmm0
+OPPW4.exe+13660B1: F3 0F 10 4E 34           - movss xmm1,[rsi+34]
+OPPW4.exe+13660B6: 0F 57 C0                 - xorps xmm0,xmm0
+OPPW4.exe+13660B9: F3 0F 5C CE              - subss xmm1,xmm6
+OPPW4.exe+13660BD: F3 0F 5F C8              - maxss xmm1,xmm0
+// ---------- INJECTING HERE ----------
+OPPW4.exe+13660C1: F3 0F 11 4E 34           - movss [rsi+34],xmm1
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+13660C6: 0F 28 74 24 20           - movaps xmm6,[rsp+20]
+OPPW4.exe+13660CB: 48 83 C4 30              - add rsp,30
+OPPW4.exe+13660CF: 5E                       - pop rsi
+OPPW4.exe+13660D0: C3                       - ret 
+OPPW4.exe+13660D1: CC                       - int 3 
+OPPW4.exe+13660D2: CC                       - int 3 
+OPPW4.exe+13660D3: CC                       - int 3 
+OPPW4.exe+13660D4: CC                       - int 3 
+OPPW4.exe+13660D5: CC                       - int 3 
+OPPW4.exe+13660D6: CC                       - int 3 
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>786</ID>
+              <Description>"Fade Skip"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(FastFades,OPPW4.exe,F3 0F 11 4D 68 8B) // should be unique
+alloc(newmem,$200,FastFades)
+label(code)
+label(return)
+label(DialogueIDStore)
+
+newmem:
+
+code:
+  movss [rbp+68],xmm1
+  cmp [rbp-150],(float)-1
+  jne return
+  cmp [rbp-14C],(float)-1
+  jne return
+  cmp [rbp-148],(float)-1
+  jne return
+  //cmp word ptr [MissionIDStore],#5
+  //jne return
+  //mov [rbp+68],40A00000
+  mov [rbp+68],42C80000
+  jmp return
+
+DialogueIDStore:
+  dd (float)0
+
+FastFades:
+  jmp newmem
+return:
+registersymbol(FastFades)
+
+[DISABLE]
+
+FastFades:
+  db F3 0F 11 4D 68
+
+unregistersymbol(FastFades)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+158D600
+
+OPPW4.exe+158D5D2: 48 33 C4                    - xor rax,rsp
+OPPW4.exe+158D5D5: 48 89 44 24 70              - mov [rsp+70],rax
+OPPW4.exe+158D5DA: 48 8B 69 58                 - mov rbp,[rcx+58]
+OPPW4.exe+158D5DE: 48 8B F1                    - mov rsi,rcx
+OPPW4.exe+158D5E1: 48 8B 99 00 02 00 00        - mov rbx,[rcx+00000200]
+OPPW4.exe+158D5E8: 48 85 ED                    - test rbp,rbp
+OPPW4.exe+158D5EB: 0F 84 48 01 00 00           - je OPPW4.exe+158D739
+OPPW4.exe+158D5F1: 48 89 BC 24 A8 00 00 00     - mov [rsp+000000A8],rdi
+OPPW4.exe+158D5F9: 48 8D 54 24 30              - lea rdx,[rsp+30]
+OPPW4.exe+158D5FE: 33 FF                       - xor edi,edi
+// ---------- INJECTING HERE ----------
+OPPW4.exe+158D600: F3 0F 11 4D 68              - movss [rbp+68],xmm1
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+158D605: 8B C7                       - mov eax,edi
+OPPW4.exe+158D607: 66 0F 1F 84 00 00 00 00 00  - nop word ptr [rax+rax+00000000]
+OPPW4.exe+158D610: FF C0                       - inc eax
+OPPW4.exe+158D612: C7 02 FF FF FF FF           - mov [rdx],FFFFFFFF
+OPPW4.exe+158D618: 48 8D 52 04                 - lea rdx,[rdx+04]
+OPPW4.exe+158D61C: 83 F8 10                    - cmp eax,10
+OPPW4.exe+158D61F: 72 EF                       - jb OPPW4.exe+158D610
+OPPW4.exe+158D621: 48 3B 99 08 02 00 00        - cmp rbx,[rcx+00000208]
+OPPW4.exe+158D628: 0F 84 DC 00 00 00           - je OPPW4.exe+158D70A
+OPPW4.exe+158D62E: 4C 89 B4 24 B0 00 00 00     - mov [rsp+000000B0],r14
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>838</ID>
+              <Description>"Set Door Anim Timer to 6"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(HigherDoorTimer,OPPW4.exe,EB 7C F3 0F 10 87 E0 12 00 00) // should be unique
+alloc(newmem,$100,HigherDoorTimer)
+label(code)
+label(return)
+
+newmem:
+  cmp word ptr [MissionIDStore],#13
+  je code
+  mov [rdi+000012E0],(float)6
+
+code:
+  movss xmm0,[rdi+000012E0]
+  jmp return
+
+HigherDoorTimer+2:
+  jmp newmem
+  nop 3
+return:
+registersymbol(HigherDoorTimer)
+
+[DISABLE]
+
+HigherDoorTimer+2:
+  db F3 0F 10 87 E0 12 00 00
+
+unregistersymbol(HigherDoorTimer)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+253F22
+
+OPPW4.exe+253EFD: 4C 8B CF                 - mov r9,rdi
+OPPW4.exe+253F00: 48 8B D5                 - mov rdx,rbp
+OPPW4.exe+253F03: 49 8B CE                 - mov rcx,r14
+OPPW4.exe+253F06: FF 50 38                 - call qword ptr [rax+38]
+OPPW4.exe+253F09: 49 8D 4E 08              - lea rcx,[r14+08]
+OPPW4.exe+253F0D: 4C 8B C7                 - mov r8,rdi
+OPPW4.exe+253F10: 48 8D 94 24 80 00 00 00  - lea rdx,[rsp+00000080]
+OPPW4.exe+253F18: E8 43 72 F9 FF           - call OPPW4.exe+1EB160
+OPPW4.exe+253F1D: 48 8B 18                 - mov rbx,[rax]
+OPPW4.exe+253F20: EB 7C                    - jmp OPPW4.exe+253F9E
+// ---------- INJECTING HERE ----------
+OPPW4.exe+253F22: F3 0F 10 87 E0 12 00 00  - movss xmm0,[rdi+000012E0]
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+253F2A: 0F 2F 87 D0 12 00 00     - comiss xmm0,[rdi+000012D0]
+OPPW4.exe+253F31: 72 22                    - jb OPPW4.exe+253F55
+OPPW4.exe+253F33: 49 8B 06                 - mov rax,[r14]
+OPPW4.exe+253F36: 4D 8B C8                 - mov r9,r8
+OPPW4.exe+253F39: 48 89 74 24 30           - mov [rsp+30],rsi
+OPPW4.exe+253F3E: 0F 28 D6                 - movaps xmm2,xmm6
+OPPW4.exe+253F41: F3 0F 11 44 24 28        - movss [rsp+28],xmm0
+OPPW4.exe+253F47: 48 8B D5                 - mov rdx,rbp
+OPPW4.exe+253F4A: 49 8B CE                 - mov rcx,r14
+OPPW4.exe+253F4D: 48 89 7C 24 20           - mov [rsp+20],rdi
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>840</ID>
+              <Description>"Set Invisble Door Collision to 6"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(InvisibleWallTimer,OPPW4.exe,F3 0F 11 47 0C 48 8B 1B) // should be unique
+alloc(newmem,$100,InvisibleWallTimer)
+label(code)
+label(return)
+
+newmem:
+  cmp word ptr [MissionIDStore],#13
+  je code
+  mov [rdi+0C],(float)6
+  jmp return
+code:
+  movss [rdi+0C],xmm0
+  jmp return
+
+InvisibleWallTimer:
+  jmp newmem
+return:
+registersymbol(InvisibleWallTimer)
+
+[DISABLE]
+
+InvisibleWallTimer:
+  db F3 0F 11 47 0C
+
+unregistersymbol(InvisibleWallTimer)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1CC489
+
+OPPW4.exe+1CC464: F3 0F 10 4F 08           - movss xmm1,[rdi+08]
+OPPW4.exe+1CC469: 0F 2E CF                 - ucomiss xmm1,xmm7
+OPPW4.exe+1CC46C: 7A 02                    - jp OPPW4.exe+1CC470
+OPPW4.exe+1CC46E: 74 11                    - je OPPW4.exe+1CC481
+OPPW4.exe+1CC470: F3 0F 10 47 0C           - movss xmm0,[rdi+0C]
+OPPW4.exe+1CC475: 0F 2F C1                 - comiss xmm0,xmm1
+OPPW4.exe+1CC478: 72 07                    - jb OPPW4.exe+1CC481
+OPPW4.exe+1CC47A: C7 47 10 01 00 00 00     - mov [rdi+10],00000001
+OPPW4.exe+1CC481: 0F 28 C6                 - movaps xmm0,xmm6
+OPPW4.exe+1CC484: F3 0F 58 47 0C           - addss xmm0,[rdi+0C]
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1CC489: F3 0F 11 47 0C           - movss [rdi+0C],xmm0
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1CC48E: 48 8B 1B                 - mov rbx,[rbx]
+OPPW4.exe+1CC491: 48 8B 46 58              - mov rax,[rsi+58]
+OPPW4.exe+1CC495: 48 3B 58 18              - cmp rbx,[rax+18]
+OPPW4.exe+1CC499: 0F 85 61 FF FF FF        - jne OPPW4.exe+1CC400
+OPPW4.exe+1CC49F: 0F 28 7C 24 40           - movaps xmm7,[rsp+40]
+OPPW4.exe+1CC4A4: 4C 8B B4 24 98 00 00 00  - mov r14,[rsp+00000098]
+OPPW4.exe+1CC4AC: 48 8B BC 24 90 00 00 00  - mov rdi,[rsp+00000090]
+OPPW4.exe+1CC4B4: 48 8B 9C 24 88 00 00 00  - mov rbx,[rsp+00000088]
+OPPW4.exe+1CC4BC: 0F 28 74 24 50           - movaps xmm6,[rsp+50]
+OPPW4.exe+1CC4C1: 48 83 C4 60              - add rsp,60
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>845</ID>
+              <Description>"Register IceJump"</Description>
+              <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(IceJump,OPPW4.exe,F3 0F 10 8F D4 12 00 00) // should be unique
+
+registersymbol(IceJump)
+
+[DISABLE]
+
+unregistersymbol(IceJump)
+
+</AssemblerScript>
+              <CheatEntries>
+                <CheatEntry>
+                  <ID>850</ID>
+                  <Description>"Ice Breaker 3-3 New"</Description>
+                  <VariableType>Auto Assembler Script</VariableType>
+                  <AssemblerScript>[ENABLE]
+
+aobscanmodule(IceBreaker2,OPPW4.exe,48 8D B7 E4 12 00 00) // should be unique
+alloc(newmem,$1000,IceBreaker2)
+label(code)
+label(return)
+
+newmem:
+
+code:
+  lea rsi,[rdi+000012E4]
+  cmp word ptr [MissionIDStore],#14
+  je IceJump
+  jmp return
+
+IceBreaker2:
+  jmp newmem
+  nop 2
+return:
+registersymbol(IceBreaker2)
+
+[DISABLE]
+
+IceBreaker2:
+  db 48 8D B7 E4 12 00 00
+
+unregistersymbol(IceBreaker2)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+253EDA
+
+OPPW4.exe+253EAD: 41 80 B8 94 00 00 00 00  - cmp byte ptr [r8+00000094],00
+OPPW4.exe+253EB5: 74 0A                    - je OPPW4.exe+253EC1
+OPPW4.exe+253EB7: 41 F6 80 8C 00 00 00 01  - test byte ptr [r8+0000008C],01
+OPPW4.exe+253EBF: 75 03                    - jne OPPW4.exe+253EC4
+OPPW4.exe+253EC1: 45 33 C0                 - xor r8d,r8d
+OPPW4.exe+253EC4: 4D 85 C0                 - test r8,r8
+OPPW4.exe+253EC7: 74 0A                    - je OPPW4.exe+253ED3
+OPPW4.exe+253EC9: 41 F6 80 8C 00 00 00 01  - test byte ptr [r8+0000008C],01
+OPPW4.exe+253ED1: 75 07                    - jne OPPW4.exe+253EDA
+OPPW4.exe+253ED3: C6 87 E4 12 00 00 02     - mov byte ptr [rdi+000012E4],02
+// ---------- INJECTING HERE ----------
+OPPW4.exe+253EDA: 48 8D B7 E4 12 00 00     - lea rsi,[rdi+000012E4]
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+253EE1: 0F BE 0E                 - movsx ecx,byte ptr [rsi]
+OPPW4.exe+253EE4: 85 C9                    - test ecx,ecx
+OPPW4.exe+253EE6: 0F 84 9D 00 00 00        - je OPPW4.exe+253F89
+OPPW4.exe+253EEC: 83 E9 01                 - sub ecx,01
+OPPW4.exe+253EEF: 74 31                    - je OPPW4.exe+253F22
+OPPW4.exe+253EF1: 83 E9 01                 - sub ecx,01
+OPPW4.exe+253EF4: 0F 85 A1 00 00 00        - jne OPPW4.exe+253F9B
+OPPW4.exe+253EFA: 49 8B 06                 - mov rax,[r14]
+OPPW4.exe+253EFD: 4C 8B CF                 - mov r9,rdi
+OPPW4.exe+253F00: 48 8B D5                 - mov rdx,rbp
+}
+</AssemblerScript>
+                </CheatEntry>
+              </CheatEntries>
+            </CheatEntry>
+          </CheatEntries>
+        </CheatEntry>
+      </CheatEntries>
+    </CheatEntry>
+    <CheatEntry>
+      <ID>894</ID>
+      <Description>"Fast Dialogue Mod (New Patch, Uta-Roger)"</Description>
+      <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+      <GroupHeader>1</GroupHeader>
+      <CheatEntries>
+        <CheatEntry>
+          <ID>895</ID>
+          <Description>"Fast Dialogue"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(Conversation,OPPW4.exe,89 8E 90 02 00 00 48 8B 05 * * * * 48 8B 48 18 48 8B 41 60 8B 88 * * * * 89 8E 94 02 00 00) // should be unique
+label(return)
+
+
+Conversation:
+  db 90 90 90 90 90 90
+
+Conversation+1B:
+  db 90 90 90 90 90 90
+
+return:
+registersymbol(Conversation)
+
+[DISABLE]
+
+Conversation:
+  db 89 8E 90 02 00 00
+
+Conversation+1B:
+   db 89 8E 94 02 00 00
+unregistersymbol(Conversation)
+
+</AssemblerScript>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>896</ID>
+          <Description>"Fast System Dialogue"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(SystemTimer,OPPW4.exe,F3 41 0F 11 8D 90 02 00 00) // should be unique
+label(return)
+
+
+SystemTimer:
+  db 90 90 90 90 90 90 90 90 90
+
+return:
+registersymbol(SystemTimer)
+
+[DISABLE]
+
+SystemTimer:
+  db F3 41 0F 11 8D 90 02 00 00
+
+unregistersymbol(SystemTimer)
+dealloc(newmem)
+
+
+</AssemblerScript>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>897</ID>
+          <Description>"System Skip 1"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(SystemSkip1,OPPW4.exe,41 89 85 94 02 00 00) // should be unique
+label(return)
+
+SystemSkip1:
+  db 90 90 90 90 90 90 90
+
+return:
+registersymbol(SystemSkip1)
+
+[DISABLE]
+
+SystemSkip1:
+  db 41 89 85 94 02 00 00
+
+unregistersymbol(SystemSkip1)
+
+</AssemblerScript>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>898</ID>
+          <Description>"Register Mission ID"</Description>
+          <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(MissionID,OPPW4.exe,0F B7 87 04 01 00 00) // should be unique
+alloc(newmem,$100,MissionID)
+label(code)
+label(return)
+label(MissionIDStore)
+registersymbol(MissionIDStore)
+
+newmem:
+
+code:
+  movzx eax,word ptr [rdi+00000104]
+  mov [MissionIDStore],ax
+  jmp return
+
+MissionIDStore:
+  dw 0
+
+MissionID:
+  jmp newmem
+  nop 2
+return:
+registersymbol(MissionID)
+
+[DISABLE]
+
+MissionID:
+  db 0F B7 87 04 01 00 00
+
+unregistersymbol(MissionIDStore)
+unregistersymbol(MissionID)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1302C4F
+
+OPPW4.exe+1302C21: 48 8B 87 E0 00 00 00           - mov rax,[rdi+000000E0]
+OPPW4.exe+1302C28: F6 40 30 20                    - test byte ptr [rax+30],20
+OPPW4.exe+1302C2C: 76 69                          - jna OPPW4.exe+1302C97
+OPPW4.exe+1302C2E: 8B 40 0C                       - mov eax,[rax+0C]
+OPPW4.exe+1302C31: 83 F8 01                       - cmp eax,01
+OPPW4.exe+1302C34: 75 43                          - jne OPPW4.exe+1302C79
+OPPW4.exe+1302C36: C7 87 D0 00 00 00 07 00 00 00  - mov [rdi+000000D0],00000007
+OPPW4.exe+1302C40: 48 8B 05 29 C7 AF 00           - mov rax,[OPPW4.exe+1DFF370]
+OPPW4.exe+1302C47: 48 8B 48 18                    - mov rcx,[rax+18]
+OPPW4.exe+1302C4B: 48 8B 51 18                    - mov rdx,[rcx+18]
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1302C4F: 0F B7 87 04 01 00 00           - movzx eax,word ptr [rdi+00000104]
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1302C56: 66 89 42 10                    - mov [rdx+10],ax
+OPPW4.exe+1302C5A: 48 8B 05 0F C7 AF 00           - mov rax,[OPPW4.exe+1DFF370]
+OPPW4.exe+1302C61: 48 8B 48 18                    - mov rcx,[rax+18]
+OPPW4.exe+1302C65: 48 8B 41 08                    - mov rax,[rcx+08]
+OPPW4.exe+1302C69: 48 8B 51 18                    - mov rdx,[rcx+18]
+OPPW4.exe+1302C6D: 0F B6 40 10                    - movzx eax,byte ptr [rax+10]
+OPPW4.exe+1302C71: 88 42 16                       - mov [rdx+16],al
+OPPW4.exe+1302C74: E9 A4 0A 00 00                 - jmp OPPW4.exe+130371D
+OPPW4.exe+1302C79: 83 F8 02                       - cmp eax,02
+OPPW4.exe+1302C7C: 0F 85 9B 0A 00 00              - jne OPPW4.exe+130371D
+}
+</AssemblerScript>
+          <CheatEntries>
+            <CheatEntry>
+              <ID>899</ID>
+              <Description>"Register Mission ID Treasure Log"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(MissionID2,OPPW4.exe,89 87 04 01 00 00 48 8B 87) // should be unique
+alloc(newmem,$100,MissionID2)
+label(code)
+label(return)
+
+newmem:
+
+code:
+  mov [rdi+00000104],eax
+  mov [MissionIDStore],ax
+  jmp return
+
+MissionID2:
+  jmp newmem
+  nop
+return:
+registersymbol(MissionID2)
+
+[DISABLE]
+
+MissionID2:
+  db 89 87 04 01 00 00
+
+unregistersymbol(MissionID2)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1309E6B
+
+OPPW4.exe+1309E36: 48 8B 0D 1B 90 B1 00  - mov rcx,[OPPW4.exe+1E22E58]
+OPPW4.exe+1309E3D: 48 85 C9              - test rcx,rcx
+OPPW4.exe+1309E40: 74 06                 - je OPPW4.exe+1309E48
+OPPW4.exe+1309E42: 89 81 68 02 00 00     - mov [rcx+00000268],eax
+OPPW4.exe+1309E48: 48 8B 8F F0 00 00 00  - mov rcx,[rdi+000000F0]
+OPPW4.exe+1309E4F: F6 41 30 20           - test byte ptr [rcx+30],20
+OPPW4.exe+1309E53: 0F 86 A8 00 00 00     - jbe OPPW4.exe+1309F01
+OPPW4.exe+1309E59: 48 8B 81 B0 00 00 00  - mov rax,[rcx+000000B0]
+OPPW4.exe+1309E60: 8B 90 0C 01 00 00     - mov edx,[rax+0000010C]
+OPPW4.exe+1309E66: E8 75 92 1E 00        - call OPPW4.exe+14F30E0
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1309E6B: 89 87 04 01 00 00     - mov [rdi+00000104],eax
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1309E71: 48 8B 87 F0 00 00 00  - mov rax,[rdi+000000F0]
+OPPW4.exe+1309E78: 48 63 50 0C           - movsxd  rdx,dword ptr [rax+0C]
+OPPW4.exe+1309E7C: 81 FA F9 00 00 00     - cmp edx,000000F9
+OPPW4.exe+1309E82: 0F 87 85 FB FF FF     - ja OPPW4.exe+1309A0D
+OPPW4.exe+1309E88: 48 8B 05 B1 04 B1 00  - mov rax,[OPPW4.exe+1E1A340]
+OPPW4.exe+1309E8F: 48 8B 48 18           - mov rcx,[rax+18]
+OPPW4.exe+1309E93: 48 8B 41 10           - mov rax,[rcx+10]
+OPPW4.exe+1309E97: 66 89 50 2E           - mov [rax+2E],dx
+OPPW4.exe+1309E9B: 48 8B 05 9E 04 B1 00  - mov rax,[OPPW4.exe+1E1A340]
+OPPW4.exe+1309EA2: 48 8B 48 18           - mov rcx,[rax+18]
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>900</ID>
+              <Description>"Pica Fix"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(AnimationSpeedPica,OPPW4.exe,F3 41 0F 11 0A 48 8B 56) // should be unique
+alloc(newmem,$100,AnimationSpeedPica)
+label(code)
+label(return)
+label(AnimCheck)
+label(AnimEdit)
+registersymbol(AnimCheck)
+label(PopCode)
+
+newmem:
+
+code:
+  movss [r10],xmm1
+  pushfq
+  cmp word ptr [MissionIDStore],#22
+  jne PopCode
+  movss [AnimCheck],xmm1
+  cmp [AnimCheck],(float)0.11
+  jle AnimEdit
+  jmp PopCode
+
+AnimEdit:
+  mov [r10],3F800000
+  jmp PopCode
+
+PopCode:
+  popfq
+  jmp return
+
+AnimCheck:
+  dd (float)1.0
+
+AnimationSpeedPica:
+  jmp newmem
+return:
+registersymbol(AnimationSpeedPica)
+
+[DISABLE]
+
+AnimationSpeedPica:
+  db F3 41 0F 11 0A
+
+unregistersymbol(AnimCheck)
+unregistersymbol(AnimationSpeedPica)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+11908D4
+
+OPPW4.exe+11908B3: 0F 95 C0              - setne al
+OPPW4.exe+11908B6: 85 C0                 - test eax,eax
+OPPW4.exe+11908B8: 0F 84 54 01 00 00     - je OPPW4.exe+1190A12
+OPPW4.exe+11908BE: 0F 28 CB              - movaps xmm1,xmm3
+OPPW4.exe+11908C1: 4D 85 C0              - test r8,r8
+OPPW4.exe+11908C4: 74 0E                 - je OPPW4.exe+11908D4
+OPPW4.exe+11908C6: 49 8B 40 10           - mov rax,[r8+10]
+OPPW4.exe+11908CA: 48 85 C0              - test rax,rax
+OPPW4.exe+11908CD: 74 05                 - je OPPW4.exe+11908D4
+OPPW4.exe+11908CF: F3 0F 10 48 14        - movss xmm1,[rax+14]
+// ---------- INJECTING HERE ----------
+OPPW4.exe+11908D4: F3 41 0F 11 0A        - movss [r10],xmm1
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+11908D9: 48 8B 56 50           - mov rdx,[rsi+50]
+OPPW4.exe+11908DD: 48 85 D2              - test rdx,rdx
+OPPW4.exe+11908E0: 0F 84 D9 00 00 00     - je OPPW4.exe+11909BF
+OPPW4.exe+11908E6: 48 8B 4A 10           - mov rcx,[rdx+10]
+OPPW4.exe+11908EA: 48 8B 42 08           - mov rax,[rdx+08]
+OPPW4.exe+11908EE: 4C 8B 0D 1B EB C6 00  - mov r9,[OPPW4.exe+1DFF410]
+OPPW4.exe+11908F5: 48 C1 E8 34           - shr rax,34
+OPPW4.exe+11908F9: 48 C1 E9 34           - shr rcx,34
+OPPW4.exe+11908FD: 0B C8                 - or ecx,eax
+OPPW4.exe+11908FF: 48 8B 02              - mov rax,[rdx]
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>901</ID>
+              <Description>"Gate Timer Fix"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(GateTimer,OPPW4.exe,F3 0F 11 40 10 72 04) // should be unique
+alloc(newmem,$100,GateTimer)
+label(code)
+label(return)
+label(GateCheck)
+registersymbol(GateCheck)
+label(GateEdit)
+label(popCode)
+
+newmem:
+
+code:
+  movss [rax+10],xmm0
+  pushfq
+  cmp word ptr [MissionIDStore],#9
+  jne popCode
+  comiss xmm0,[GateCheck]
+  jae GateEdit
+  jmp popCode
+
+GateEdit:
+  mov [rax+10],(float)60.0
+  jmp popCode
+
+popCode:
+  popfq
+  jmp return
+
+GateCheck:
+  dd (float)115
+
+GateTimer:
+  jmp newmem
+return:
+registersymbol(GateTimer)
+
+[DISABLE]
+
+GateTimer:
+  db F3 0F 11 40 10
+
+unregistersymbol(GateCheck)
+unregistersymbol(GateTimer)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+13689F6
+
+OPPW4.exe+13689D5: F3 0F 58 C2     - addss xmm0,xmm2
+OPPW4.exe+13689D9: F3 0F 11 40 10  - movss [rax+10],xmm0
+OPPW4.exe+13689DE: EB 21           - jmp OPPW4.exe+1368A01
+OPPW4.exe+13689E0: 83 F9 02        - cmp ecx,02
+OPPW4.exe+13689E3: 75 1C           - jne OPPW4.exe+1368A01
+OPPW4.exe+13689E5: F3 0F 10 40 10  - movss xmm0,[rax+10]
+OPPW4.exe+13689EA: 0F 2F C1        - comiss xmm0,xmm1
+OPPW4.exe+13689ED: 76 12           - jna OPPW4.exe+1368A01
+OPPW4.exe+13689EF: F3 0F 5C C2     - subss xmm0,xmm2
+OPPW4.exe+13689F3: 0F 2F C8        - comiss xmm1,xmm0
+// ---------- INJECTING HERE ----------
+OPPW4.exe+13689F6: F3 0F 11 40 10  - movss [rax+10],xmm0
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+13689FB: 72 04           - jb OPPW4.exe+1368A01
+OPPW4.exe+13689FD: 4C 89 50 0C     - mov [rax+0C],r10
+OPPW4.exe+1368A01: 48 83 C2 08     - add rdx,08
+OPPW4.exe+1368A05: 49 FF C0        - inc r8
+OPPW4.exe+1368A08: 4D 3B C1        - cmp r8,r9
+OPPW4.exe+1368A0B: 75 B3           - jne OPPW4.exe+13689C0
+OPPW4.exe+1368A0D: 48 8B 7F 18     - mov rdi,[rdi+18]
+OPPW4.exe+1368A11: 48 8B 5F 08     - mov rbx,[rdi+08]
+OPPW4.exe+1368A15: 48 8B 7F 10     - mov rdi,[rdi+10]
+OPPW4.exe+1368A19: 48 3B DF        - cmp rbx,rdi
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>902</ID>
+              <Description>"Dim Fix"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(BrightnessFix,OPPW4.exe,41 83 66 30 C5) // should be unique
+alloc(newmem,$100,BrightnessFix)
+label(code)
+label(return)
+
+newmem:
+  cmp word ptr [MissionIDStore],#6
+  je code
+  cmp r9,7FF
+  je return
+
+code:
+  and dword ptr [r14+30],-3B
+  jmp return
+
+BrightnessFix:
+  jmp newmem
+return:
+registersymbol(BrightnessFix)
+
+[DISABLE]
+
+BrightnessFix:
+  db 41 83 66 30 C5
+
+unregistersymbol(BrightnessFix)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1589183
+
+OPPW4.exe+1589157: 48 8B CB                 - mov rcx,rbx
+OPPW4.exe+158915A: E8 61 3A B6 FF           - call OPPW4.exe+10ECBC0
+OPPW4.exe+158915F: 49 83 86 08 02 00 00 FC  - add qword ptr [r14+00000208],-04
+OPPW4.exe+1589167: 48 8B C3                 - mov rax,rbx
+OPPW4.exe+158916A: 48 8B D8                 - mov rbx,rax
+OPPW4.exe+158916D: 49 3B 86 08 02 00 00     - cmp rax,[r14+00000208]
+OPPW4.exe+1589174: 75 CC                    - jne OPPW4.exe+1589142
+OPPW4.exe+1589176: 48 83 C7 04              - add rdi,04
+OPPW4.exe+158917A: 48 3B FE                 - cmp rdi,rsi
+OPPW4.exe+158917D: 0F 85 3D FF FF FF        - jne OPPW4.exe+15890C0
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1589183: 41 83 66 30 C5           - and dword ptr [r14+30],-3B
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1589188: 49 8B CE                 - mov rcx,r14
+OPPW4.exe+158918B: 41 83 4E 30 04           - or dword ptr [r14+30],04
+OPPW4.exe+1589190: 49 8B 06                 - mov rax,[r14]
+OPPW4.exe+1589193: FF 90 D8 00 00 00        - call qword ptr [rax+000000D8]
+OPPW4.exe+1589199: 49 8B 06                 - mov rax,[r14]
+OPPW4.exe+158919C: BA 01 00 00 00           - mov edx,00000001
+OPPW4.exe+15891A1: 49 8B CE                 - mov rcx,r14
+OPPW4.exe+15891A4: FF 90 58 01 00 00        - call qword ptr [rax+00000158]
+OPPW4.exe+15891AA: 49 8B 46 58              - mov rax,[r14+58]
+OPPW4.exe+15891AE: 4C 8B 7C 24 68           - mov r15,[rsp+68]
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>903</ID>
+              <Description>"System Skip 2"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(SystemSkip2Fixed,OPPW4.exe,41 89 85 94 02 00 00) // should be unique
+alloc(newmem,$100,SystemSkip2Fixed)
+label(code)
+label(return)
+
+newmem:
+  //cmp word ptr [MissionIDStore],#24
+  //je code
+  jmp return
+code:
+  mov [r13+00000294],eax
+  jmp return
+
+SystemSkip2Fixed:
+  jmp newmem
+  nop 2
+return:
+registersymbol(SystemSkip2Fixed)
+
+[DISABLE]
+
+SystemSkip2Fixed:
+  db 41 89 85 94 02 00 00
+
+unregistersymbol(SystemSkip2Fixed)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+13E1269
+
+SystemSkip1: 90                    - nop 
+OPPW4.exe+13E1256: 90                    - nop 
+OPPW4.exe+13E1257: 90                    - nop 
+OPPW4.exe+13E1258: 90                    - nop 
+OPPW4.exe+13E1259: 90                    - nop 
+OPPW4.exe+13E125A: 90                    - nop 
+OPPW4.exe+13E125B: 90                    - nop 
+OPPW4.exe+13E125C: E9 E3 00 00 00        - jmp OPPW4.exe+13E1344
+OPPW4.exe+13E1261: 45 33 C0              - xor r8d,r8d
+OPPW4.exe+13E1264: E8 87 02 00 00        - call OPPW4.exe+13E14F0
+// ---------- INJECTING HERE ----------
+OPPW4.exe+13E1269: 41 89 85 74 02 00 00  - mov [r13+00000274],eax
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+13E1270: E9 CF 00 00 00        - jmp OPPW4.exe+13E1344
+OPPW4.exe+13E1275: 41 B8 06 00 00 00     - mov r8d,00000006
+OPPW4.exe+13E127B: E8 70 02 00 00        - call OPPW4.exe+13E14F0
+SystemSkip3: 90                    - nop 
+OPPW4.exe+13E1281: 90                    - nop 
+OPPW4.exe+13E1282: 90                    - nop 
+OPPW4.exe+13E1283: 90                    - nop 
+OPPW4.exe+13E1284: 90                    - nop 
+OPPW4.exe+13E1285: 90                    - nop 
+OPPW4.exe+13E1286: 90                    - nop 
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>904</ID>
+              <Description>"System Skip 3"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(SystemSkip3,OPPW4.exe,41 89 85 94 02 00 00) // should be unique
+label(return)
+
+SystemSkip3:
+  db 90 90 90 90 90 90 90
+
+return:
+registersymbol(SystemSkip3)
+
+[DISABLE]
+
+SystemSkip3:
+  db 41 89 85 94 02 00 00
+
+unregistersymbol(SystemSkip3)
+
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>905</ID>
+              <Description>"Cutscene Skip"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(CutsceneSkip,OPPW4.exe,F3 0F 11 4E 34 0F) // should be unique
+alloc(newmem,$300,CutsceneSkip)
+label(code)
+label(return)
+label(CutsceneTimer)
+registersymbol(CutsceneTimer)
+label(CutsceneTimerStore)
+label(M14Fix)
+label(M5Fix)
+
+newmem:
+  //cmp word ptr [MissionIDStore],#14
+  //je M14Fix
+  cmp word ptr [MissionIDStore],#5
+  je M5Fix
+  movss [CutsceneTimerStore],xmm1
+  cmp [CutsceneTimerStore],(float)0.02
+  jl code
+  movss xmm1,[CutsceneTimer]
+
+code:
+  movss [rsi+34],xmm1
+  jmp return
+
+CutsceneTimer:
+  dd (float)0.00
+
+CutsceneTimer2:
+  dd (float)0.2
+
+CutsceneTimerStore:
+  dd (float)0
+
+M5Fix:
+  movss [CutsceneTimerStore],xmm1
+  cmp [CutsceneTimerStore],(float)0.21
+  jl code
+  movss xmm1,[CutsceneTimer2]
+
+M14Fix:
+  movss [CutsceneTimerStore],xmm1
+  cmp [CutsceneTimerStore],(float)1.8
+  jl code
+  cmp [CutsceneTimerStore],(float)0.21
+  jl code
+  movss xmm1,[CutsceneTimer]
+
+CutsceneSkip:
+  jmp newmem
+return:
+registersymbol(CutsceneSkip)
+
+[DISABLE]
+
+CutsceneSkip:
+  db F3 0F 11 4E 34
+
+unregistersymbol(CutsceneTimer)
+unregistersymbol(CutsceneSkip)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+13660C1
+
+OPPW4.exe+1366094: 83 3E 02                 - cmp dword ptr [rsi],02
+OPPW4.exe+1366097: 48 8B 5C 24 40           - mov rbx,[rsp+40]
+OPPW4.exe+136609C: 75 13                    - jne OPPW4.exe+13660B1
+OPPW4.exe+136609E: 0F 28 C6                 - movaps xmm0,xmm6
+OPPW4.exe+13660A1: F3 0F 58 86 70 BB 00 00  - addss xmm0,[rsi+0000BB70]
+OPPW4.exe+13660A9: F3 0F 11 86 70 BB 00 00  - movss [rsi+0000BB70],xmm0
+OPPW4.exe+13660B1: F3 0F 10 4E 34           - movss xmm1,[rsi+34]
+OPPW4.exe+13660B6: 0F 57 C0                 - xorps xmm0,xmm0
+OPPW4.exe+13660B9: F3 0F 5C CE              - subss xmm1,xmm6
+OPPW4.exe+13660BD: F3 0F 5F C8              - maxss xmm1,xmm0
+// ---------- INJECTING HERE ----------
+OPPW4.exe+13660C1: F3 0F 11 4E 34           - movss [rsi+34],xmm1
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+13660C6: 0F 28 74 24 20           - movaps xmm6,[rsp+20]
+OPPW4.exe+13660CB: 48 83 C4 30              - add rsp,30
+OPPW4.exe+13660CF: 5E                       - pop rsi
+OPPW4.exe+13660D0: C3                       - ret 
+OPPW4.exe+13660D1: CC                       - int 3 
+OPPW4.exe+13660D2: CC                       - int 3 
+OPPW4.exe+13660D3: CC                       - int 3 
+OPPW4.exe+13660D4: CC                       - int 3 
+OPPW4.exe+13660D5: CC                       - int 3 
+OPPW4.exe+13660D6: CC                       - int 3 
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>906</ID>
+              <Description>"Fade Skip"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(FastFades,OPPW4.exe,F3 41 0F 11 4D 68 8B) // should be unique
+alloc(newmem,$200,FastFades)
+label(code)
+label(return)
+label(DialogueIDStore)
+
+newmem:
+
+code:
+  movss [r13+68],xmm1
+  cmp [r13-150],(float)-1
+  jne return
+  cmp [r13-14C],(float)-1
+  jne return
+  cmp [r13-148],(float)-1
+  jne return
+  //cmp word ptr [MissionIDStore],#5
+  //jne return
+  //mov [r13+68],40A00000
+  mov [r13+68],42C80000
+  jmp return
+
+DialogueIDStore:
+  dd (float)0
+
+FastFades:
+  jmp newmem
+  nop
+return:
+registersymbol(FastFades)
+
+[DISABLE]
+
+FastFades:
+  db F3 41 0F 11 4D 68
+
+unregistersymbol(FastFades)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+15C9D04
+
+OPPW4.exe+15C9CD7: 48 8B 99 00 02 00 00  - mov rbx,[rcx+00000200]
+OPPW4.exe+15C9CDE: 4D 85 ED              - test r13,r13
+OPPW4.exe+15C9CE1: 0F 84 3C 01 00 00     - je OPPW4.exe+15C9E23
+OPPW4.exe+15C9CE7: 49 89 6B 10           - mov [r11+10],rbp
+OPPW4.exe+15C9CEB: 48 83 C8 FF           - or rax,-01
+OPPW4.exe+15C9CEF: 49 89 7B 18           - mov [r11+18],rdi
+OPPW4.exe+15C9CF3: BD 18 00 00 00        - mov ebp,00000018
+OPPW4.exe+15C9CF8: 4D 89 73 E0           - mov [r11-20],r14
+OPPW4.exe+15C9CFC: 48 8D 7C 24 30        - lea rdi,[rsp+30]
+OPPW4.exe+15C9D01: 45 33 F6              - xor r14d,r14d
+// ---------- INJECTING HERE ----------
+OPPW4.exe+15C9D04: F3 41 0F 11 4D 68     - movss [r13+68],xmm1
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+15C9D0A: 8B CD                 - mov ecx,ebp
+OPPW4.exe+15C9D0C: F3 AB                 - repe stosd
+OPPW4.exe+15C9D0E: 48 3B 9E 08 02 00 00  - cmp rbx,[rsi+00000208]
+OPPW4.exe+15C9D15: 0F 84 CE 00 00 00     - je OPPW4.exe+15C9DE9
+OPPW4.exe+15C9D1B: 4D 89 63 20           - mov [r11+20],r12
+OPPW4.exe+15C9D1F: 4C 8D 25 4A 18 84 00  - lea r12,[OPPW4.exe+1E0B570]
+OPPW4.exe+15C9D26: 4D 89 7B D8           - mov [r11-28],r15
+OPPW4.exe+15C9D2A: 4C 8D 7C 24 30        - lea r15,[rsp+30]
+OPPW4.exe+15C9D2F: 90                    - nop
+OPPW4.exe+15C9D30: 49 8B 55 30           - mov rdx,[r13+30]
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>907</ID>
+              <Description>"Set Door Anim Timer to 6"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(HigherDoorTimer,OPPW4.exe,EB 7C F3 0F 10 87 E0 12 00 00) // should be unique
+alloc(newmem,$100,HigherDoorTimer)
+label(code)
+label(return)
+
+newmem:
+  cmp word ptr [MissionIDStore],#13
+  je code
+  mov [rdi+000012E0],(float)6
+
+code:
+  movss xmm0,[rdi+000012E0]
+  jmp return
+
+HigherDoorTimer+2:
+  jmp newmem
+  nop 3
+return:
+registersymbol(HigherDoorTimer)
+
+[DISABLE]
+
+HigherDoorTimer+2:
+  db F3 0F 10 87 E0 12 00 00
+
+unregistersymbol(HigherDoorTimer)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+253F22
+
+OPPW4.exe+253EFD: 4C 8B CF                 - mov r9,rdi
+OPPW4.exe+253F00: 48 8B D5                 - mov rdx,rbp
+OPPW4.exe+253F03: 49 8B CE                 - mov rcx,r14
+OPPW4.exe+253F06: FF 50 38                 - call qword ptr [rax+38]
+OPPW4.exe+253F09: 49 8D 4E 08              - lea rcx,[r14+08]
+OPPW4.exe+253F0D: 4C 8B C7                 - mov r8,rdi
+OPPW4.exe+253F10: 48 8D 94 24 80 00 00 00  - lea rdx,[rsp+00000080]
+OPPW4.exe+253F18: E8 43 72 F9 FF           - call OPPW4.exe+1EB160
+OPPW4.exe+253F1D: 48 8B 18                 - mov rbx,[rax]
+OPPW4.exe+253F20: EB 7C                    - jmp OPPW4.exe+253F9E
+// ---------- INJECTING HERE ----------
+OPPW4.exe+253F22: F3 0F 10 87 E0 12 00 00  - movss xmm0,[rdi+000012E0]
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+253F2A: 0F 2F 87 D0 12 00 00     - comiss xmm0,[rdi+000012D0]
+OPPW4.exe+253F31: 72 22                    - jb OPPW4.exe+253F55
+OPPW4.exe+253F33: 49 8B 06                 - mov rax,[r14]
+OPPW4.exe+253F36: 4D 8B C8                 - mov r9,r8
+OPPW4.exe+253F39: 48 89 74 24 30           - mov [rsp+30],rsi
+OPPW4.exe+253F3E: 0F 28 D6                 - movaps xmm2,xmm6
+OPPW4.exe+253F41: F3 0F 11 44 24 28        - movss [rsp+28],xmm0
+OPPW4.exe+253F47: 48 8B D5                 - mov rdx,rbp
+OPPW4.exe+253F4A: 49 8B CE                 - mov rcx,r14
+OPPW4.exe+253F4D: 48 89 7C 24 20           - mov [rsp+20],rdi
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>908</ID>
+              <Description>"Set Invisble Door Collision to 6"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(InvisibleWallTimer,OPPW4.exe,F3 0F 11 47 0C 48 8B 1B) // should be unique
+alloc(newmem,$100,InvisibleWallTimer)
+label(code)
+label(return)
+
+newmem:
+  cmp word ptr [MissionIDStore],#13
+  je code
+  mov [rdi+0C],(float)6
+  jmp return
+code:
+  movss [rdi+0C],xmm0
+  jmp return
+
+InvisibleWallTimer:
+  jmp newmem
+return:
+registersymbol(InvisibleWallTimer)
+
+[DISABLE]
+
+InvisibleWallTimer:
+  db F3 0F 11 47 0C
+
+unregistersymbol(InvisibleWallTimer)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1CC489
+
+OPPW4.exe+1CC464: F3 0F 10 4F 08           - movss xmm1,[rdi+08]
+OPPW4.exe+1CC469: 0F 2E CF                 - ucomiss xmm1,xmm7
+OPPW4.exe+1CC46C: 7A 02                    - jp OPPW4.exe+1CC470
+OPPW4.exe+1CC46E: 74 11                    - je OPPW4.exe+1CC481
+OPPW4.exe+1CC470: F3 0F 10 47 0C           - movss xmm0,[rdi+0C]
+OPPW4.exe+1CC475: 0F 2F C1                 - comiss xmm0,xmm1
+OPPW4.exe+1CC478: 72 07                    - jb OPPW4.exe+1CC481
+OPPW4.exe+1CC47A: C7 47 10 01 00 00 00     - mov [rdi+10],00000001
+OPPW4.exe+1CC481: 0F 28 C6                 - movaps xmm0,xmm6
+OPPW4.exe+1CC484: F3 0F 58 47 0C           - addss xmm0,[rdi+0C]
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1CC489: F3 0F 11 47 0C           - movss [rdi+0C],xmm0
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1CC48E: 48 8B 1B                 - mov rbx,[rbx]
+OPPW4.exe+1CC491: 48 8B 46 58              - mov rax,[rsi+58]
+OPPW4.exe+1CC495: 48 3B 58 18              - cmp rbx,[rax+18]
+OPPW4.exe+1CC499: 0F 85 61 FF FF FF        - jne OPPW4.exe+1CC400
+OPPW4.exe+1CC49F: 0F 28 7C 24 40           - movaps xmm7,[rsp+40]
+OPPW4.exe+1CC4A4: 4C 8B B4 24 98 00 00 00  - mov r14,[rsp+00000098]
+OPPW4.exe+1CC4AC: 48 8B BC 24 90 00 00 00  - mov rdi,[rsp+00000090]
+OPPW4.exe+1CC4B4: 48 8B 9C 24 88 00 00 00  - mov rbx,[rsp+00000088]
+OPPW4.exe+1CC4BC: 0F 28 74 24 50           - movaps xmm6,[rsp+50]
+OPPW4.exe+1CC4C1: 48 83 C4 60              - add rsp,60
+}
+</AssemblerScript>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>909</ID>
+              <Description>"Register IceJump"</Description>
+              <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(IceJump,OPPW4.exe,F3 0F 10 8F D4 12 00 00) // should be unique
+
+registersymbol(IceJump)
+
+[DISABLE]
+
+unregistersymbol(IceJump)
+
+</AssemblerScript>
+              <CheatEntries>
+                <CheatEntry>
+                  <ID>910</ID>
+                  <Description>"Ice Breaker 3-3 New"</Description>
+                  <VariableType>Auto Assembler Script</VariableType>
+                  <AssemblerScript>[ENABLE]
+
+aobscanmodule(IceBreaker2,OPPW4.exe,48 8D B7 E4 12 00 00) // should be unique
+alloc(newmem,$1000,IceBreaker2)
+label(code)
+label(return)
+
+newmem:
+
+code:
+  lea rsi,[rdi+000012E4]
+  cmp word ptr [MissionIDStore],#14
+  je IceJump
+  jmp return
+
+IceBreaker2:
+  jmp newmem
+  nop 2
+return:
+registersymbol(IceBreaker2)
+
+[DISABLE]
+
+IceBreaker2:
+  db 48 8D B7 E4 12 00 00
+
+unregistersymbol(IceBreaker2)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+253EDA
+
+OPPW4.exe+253EAD: 41 80 B8 94 00 00 00 00  - cmp byte ptr [r8+00000094],00
+OPPW4.exe+253EB5: 74 0A                    - je OPPW4.exe+253EC1
+OPPW4.exe+253EB7: 41 F6 80 8C 00 00 00 01  - test byte ptr [r8+0000008C],01
+OPPW4.exe+253EBF: 75 03                    - jne OPPW4.exe+253EC4
+OPPW4.exe+253EC1: 45 33 C0                 - xor r8d,r8d
+OPPW4.exe+253EC4: 4D 85 C0                 - test r8,r8
+OPPW4.exe+253EC7: 74 0A                    - je OPPW4.exe+253ED3
+OPPW4.exe+253EC9: 41 F6 80 8C 00 00 00 01  - test byte ptr [r8+0000008C],01
+OPPW4.exe+253ED1: 75 07                    - jne OPPW4.exe+253EDA
+OPPW4.exe+253ED3: C6 87 E4 12 00 00 02     - mov byte ptr [rdi+000012E4],02
+// ---------- INJECTING HERE ----------
+OPPW4.exe+253EDA: 48 8D B7 E4 12 00 00     - lea rsi,[rdi+000012E4]
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+253EE1: 0F BE 0E                 - movsx ecx,byte ptr [rsi]
+OPPW4.exe+253EE4: 85 C9                    - test ecx,ecx
+OPPW4.exe+253EE6: 0F 84 9D 00 00 00        - je OPPW4.exe+253F89
+OPPW4.exe+253EEC: 83 E9 01                 - sub ecx,01
+OPPW4.exe+253EEF: 74 31                    - je OPPW4.exe+253F22
+OPPW4.exe+253EF1: 83 E9 01                 - sub ecx,01
+OPPW4.exe+253EF4: 0F 85 A1 00 00 00        - jne OPPW4.exe+253F9B
+OPPW4.exe+253EFA: 49 8B 06                 - mov rax,[r14]
+OPPW4.exe+253EFD: 4C 8B CF                 - mov r9,rdi
+OPPW4.exe+253F00: 48 8B D5                 - mov rdx,rbp
+}
+</AssemblerScript>
+                </CheatEntry>
+              </CheatEntries>
+            </CheatEntry>
+          </CheatEntries>
+        </CheatEntry>
+      </CheatEntries>
+    </CheatEntry>
+    <CheatEntry>
+      <ID>773</ID>
+      <Description>"Growth Map Boost (Instantly Levels to Max in One Upgrade) (No Berri Cost) (Doesnt work on Soul Map)"</Description>
+      <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+      <GroupHeader>1</GroupHeader>
+      <CheatEntries>
+        <CheatEntry>
+          <ID>772</ID>
+          <Description>"Growth Booster"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(GrowthBooster,OPPW4.exe,88 8C D5 11 20 00 00) // should be unique
+alloc(newmem,$100,GrowthBooster)
+label(code)
+label(return)
+
+newmem:
+  mov cl,al
+code:
+  mov [rbp+rdx*8+00002011],cl
+  jmp return
+
+GrowthBooster:
+  jmp newmem
+  nop 2
+return:
+registersymbol(GrowthBooster)
+
+[DISABLE]
+
+GrowthBooster:
+  db 88 8C D5 11 20 00 00
+
+unregistersymbol(GrowthBooster)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+146BBE8
+
+OPPW4.exe+146BBCA: 72 04                    - jb OPPW4.exe+146BBD0
+OPPW4.exe+146BBCC: 33 C0                    - xor eax,eax
+OPPW4.exe+146BBCE: EB 46                    - jmp OPPW4.exe+146BC16
+OPPW4.exe+146BBD0: 0F B6 46 39              - movzx eax,byte ptr [rsi+39]
+OPPW4.exe+146BBD4: 8B 16                    - mov edx,[rsi]
+OPPW4.exe+146BBD6: 48 03 D2                 - add rdx,rdx
+OPPW4.exe+146BBD9: 0F B6 8C D5 11 20 00 00  - movzx ecx,byte ptr [rbp+rdx*8+00002011]
+OPPW4.exe+146BBE1: 3B C8                    - cmp ecx,eax
+OPPW4.exe+146BBE3: 0F 47 C8                 - cmova ecx,eax
+OPPW4.exe+146BBE6: FE C1                    - inc cl
+// ---------- INJECTING HERE ----------
+OPPW4.exe+146BBE8: 88 8C D5 11 20 00 00     - mov [rbp+rdx*8+00002011],cl
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+146BBEF: 48 8B CE                 - mov rcx,rsi
+OPPW4.exe+146BBF2: 8B 06                    - mov eax,[rsi]
+OPPW4.exe+146BBF4: 0F B6 7E 39              - movzx edi,byte ptr [rsi+39]
+OPPW4.exe+146BBF8: 48 03 C0                 - add rax,rax
+OPPW4.exe+146BBFB: 0F B6 9C C5 11 20 00 00  - movzx ebx,byte ptr [rbp+rax*8+00002011]
+OPPW4.exe+146BC03: E8 A8 00 00 00           - call OPPW4.exe+146BCB0
+OPPW4.exe+146BC08: 8B C8                    - mov ecx,eax
+OPPW4.exe+146BC0A: 3B DF                    - cmp ebx,edi
+OPPW4.exe+146BC0C: 0F 46 FB                 - cmovbe edi,ebx
+OPPW4.exe+146BC0F: 33 C0                    - xor eax,eax
+}
+</AssemblerScript>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>774</ID>
+          <Description>"Berries Not Decrease"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>{ Game   : OPPW4.exe
+  Version: 
+  Date   : 2020-03-31
+  Author : Gavin
+
+  This script does blah blah blah
+}
+
+[ENABLE]
+
+aobscanmodule(BerriesNotDecrease_AOB,OPPW4.exe,41 2B CA 89 4A 14) // should be unique
+registersymbol(BerriesNotDecrease_AOB)
+
+BerriesNotDecrease_AOB:
+  db 90 90 90
+
+[DISABLE]
+
+BerriesNotDecrease_AOB:
+  db 41 2B CA
+
+unregistersymbol(BerriesNotDecrease_AOB)
+
+{
+// ORIGINAL CODE - INJECTION POINT: "OPPW4.exe"+1463E6C
+
+"OPPW4.exe"+1463E48: E8 33 3E 00 00              -  call OPPW4.exe+1467C80
+"OPPW4.exe"+1463E4D: 44 8B D0                    -  mov r10d,eax
+"OPPW4.exe"+1463E50: 48 8B 0D 29 8C A8 00        -  mov rcx,[OPPW4.exe+1EECA80]
+"OPPW4.exe"+1463E57: 4C 8B 49 18                 -  mov r9,[rcx+18]
+"OPPW4.exe"+1463E5B: 49 8B 51 10                 -  mov rdx,[r9+10]
+"OPPW4.exe"+1463E5F: 8B 42 14                    -  mov eax,[rdx+14]
+"OPPW4.exe"+1463E62: 41 3B C2                    -  cmp eax,r10d
+"OPPW4.exe"+1463E65: 8B C8                       -  mov ecx,eax
+"OPPW4.exe"+1463E67: 73 03                       -  jae OPPW4.exe+1463E6C
+"OPPW4.exe"+1463E69: 41 8B CA                    -  mov ecx,r10d
+// ---------- INJECTING HERE ----------
+"OPPW4.exe"+1463E6C: 41 2B CA                    -  sub ecx,r10d
+"OPPW4.exe"+1463E6F: 89 4A 14                    -  mov [rdx+14],ecx
+// ---------- DONE INJECTING  ----------
+"OPPW4.exe"+1463E72: 48 8B 05 07 8C A8 00        -  mov rax,[OPPW4.exe+1EECA80]
+"OPPW4.exe"+1463E79: 48 8B 48 18                 -  mov rcx,[rax+18]
+"OPPW4.exe"+1463E7D: 4C 8B 41 10                 -  mov r8,[rcx+10]
+"OPPW4.exe"+1463E81: 41 8B 90 A4 07 00 00        -  mov edx,[r8+000007A4]
+"OPPW4.exe"+1463E88: 49 03 D2                    -  add rdx,r10
+"OPPW4.exe"+1463E8B: B8 00 28 6B EE              -  mov eax,EE6B2800
+"OPPW4.exe"+1463E90: 48 3B D0                    -  cmp rdx,rax
+"OPPW4.exe"+1463E93: 48 0F 46 C2                 -  cmovbe rax,rdx
+"OPPW4.exe"+1463E97: 41 89 80 A4 07 00 00        -  mov [r8+000007A4],eax
+"OPPW4.exe"+1463E9E: 48 8B D3                    -  mov rdx,rbx
+}
+</AssemblerScript>
+        </CheatEntry>
+      </CheatEntries>
+    </CheatEntry>
+    <CheatEntry>
+      <ID>920</ID>
+      <Description>"Soul Map Booster (One Upgrade Maxes the Node)"</Description>
+      <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+      <GroupHeader>1</GroupHeader>
+      <CheatEntries>
+        <CheatEntry>
+          <ID>921</ID>
+          <Description>"Soul Map Dummy (Needed)"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(SoulMapBoostDummy,OPPW4.exe,88 8C D5 11 20 00 00) // should be unique
+alloc(newmem,$100,SoulMapBoostDummy)
+label(code)
+label(return)
+
+newmem:
+
+code:
+  mov [rbp+rdx*8+00002011],cl
+  jmp return
+
+SoulMapBoostDummy:
+  jmp newmem
+  nop 2
+return:
+registersymbol(SoulMapBoostDummy)
+
+[DISABLE]
+
+SoulMapBoostDummy:
+  db 88 8C D5 11 20 00 00
+
+unregistersymbol(SoulMapBoostDummy)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+14944B8
+
+OPPW4.exe+149449A: 72 04                    - jb OPPW4.exe+14944A0
+OPPW4.exe+149449C: 33 C0                    - xor eax,eax
+OPPW4.exe+149449E: EB 46                    - jmp OPPW4.exe+14944E6
+OPPW4.exe+14944A0: 0F B6 46 39              - movzx eax,byte ptr [rsi+39]
+OPPW4.exe+14944A4: 8B 16                    - mov edx,[rsi]
+OPPW4.exe+14944A6: 48 03 D2                 - add rdx,rdx
+OPPW4.exe+14944A9: 0F B6 8C D5 11 20 00 00  - movzx ecx,byte ptr [rbp+rdx*8+00002011]
+OPPW4.exe+14944B1: 3B C8                    - cmp ecx,eax
+OPPW4.exe+14944B3: 0F 47 C8                 - cmova ecx,eax
+OPPW4.exe+14944B6: FE C1                    - inc cl
+// ---------- INJECTING HERE ----------
+OPPW4.exe+14944B8: 88 8C D5 11 20 00 00     - mov [rbp+rdx*8+00002011],cl
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+14944BF: 48 8B CE                 - mov rcx,rsi
+OPPW4.exe+14944C2: 8B 06                    - mov eax,[rsi]
+OPPW4.exe+14944C4: 0F B6 7E 39              - movzx edi,byte ptr [rsi+39]
+OPPW4.exe+14944C8: 48 03 C0                 - add rax,rax
+OPPW4.exe+14944CB: 0F B6 9C C5 11 20 00 00  - movzx ebx,byte ptr [rbp+rax*8+00002011]
+OPPW4.exe+14944D3: E8 A8 00 00 00           - call OPPW4.exe+1494580
+OPPW4.exe+14944D8: 8B C8                    - mov ecx,eax
+OPPW4.exe+14944DA: 3B DF                    - cmp ebx,edi
+OPPW4.exe+14944DC: 0F 46 FB                 - cmovbe edi,ebx
+OPPW4.exe+14944DF: 33 C0                    - xor eax,eax
+}
+</AssemblerScript>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>922</ID>
+          <Description>"Soul Map Boost (One Upgrade Maxes the Node)"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(SoulMapBoost,OPPW4.exe,88 8C D5 11 20 00 00) // should be unique
+alloc(newmem,$100,SoulMapBoost)
+label(code)
+label(return)
+
+newmem:
+  mov cl,al
+code:
+  mov [rbp+rdx*8+00002011],cl
+  jmp return
+
+SoulMapBoost:
+  jmp newmem
+  nop 2
+return:
+registersymbol(SoulMapBoost)
+
+[DISABLE]
+
+SoulMapBoost:
+  db 88 8C D5 11 20 00 00
+
+unregistersymbol(SoulMapBoost)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+14C2BD8
+
+OPPW4.exe+14C2BBA: 72 04                    - jb OPPW4.exe+14C2BC0
+OPPW4.exe+14C2BBC: 33 C0                    - xor eax,eax
+OPPW4.exe+14C2BBE: EB 46                    - jmp OPPW4.exe+14C2C06
+OPPW4.exe+14C2BC0: 0F B6 46 39              - movzx eax,byte ptr [rsi+39]
+OPPW4.exe+14C2BC4: 8B 16                    - mov edx,[rsi]
+OPPW4.exe+14C2BC6: 48 03 D2                 - add rdx,rdx
+OPPW4.exe+14C2BC9: 0F B6 8C D5 11 20 00 00  - movzx ecx,byte ptr [rbp+rdx*8+00002011]
+OPPW4.exe+14C2BD1: 3B C8                    - cmp ecx,eax
+OPPW4.exe+14C2BD3: 0F 47 C8                 - cmova ecx,eax
+OPPW4.exe+14C2BD6: FE C1                    - inc cl
+// ---------- INJECTING HERE ----------
+OPPW4.exe+14C2BD8: 88 8C D5 11 20 00 00     - mov [rbp+rdx*8+00002011],cl
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+14C2BDF: 48 8B CE                 - mov rcx,rsi
+OPPW4.exe+14C2BE2: 8B 06                    - mov eax,[rsi]
+OPPW4.exe+14C2BE4: 0F B6 7E 39              - movzx edi,byte ptr [rsi+39]
+OPPW4.exe+14C2BE8: 48 03 C0                 - add rax,rax
+OPPW4.exe+14C2BEB: 0F B6 9C C5 11 20 00 00  - movzx ebx,byte ptr [rbp+rax*8+00002011]
+OPPW4.exe+14C2BF3: E8 A8 00 00 00           - call OPPW4.exe+14C2CA0
+OPPW4.exe+14C2BF8: 8B C8                    - mov ecx,eax
+OPPW4.exe+14C2BFA: 3B DF                    - cmp ebx,edi
+OPPW4.exe+14C2BFC: 0F 46 FB                 - cmovbe edi,ebx
+OPPW4.exe+14C2BFF: 33 C0                    - xor eax,eax
+}
+</AssemblerScript>
+        </CheatEntry>
+      </CheatEntries>
+    </CheatEntry>
+    <CheatEntry>
+      <ID>851</ID>
+      <Description>"Special Move Cutscene Skip"</Description>
+      <VariableType>Auto Assembler Script</VariableType>
+      <AssemblerScript>[ENABLE]
+
+aobscanmodule(SpecialMoveCutscene,OPPW4.exe,0F 87 59 01 00 00 BE) // should be unique
+
+SpecialMoveCutscene:
+  db E9 5A 01 00 00 90
+return:
+registersymbol(SpecialMoveCutscene)
+
+[DISABLE]
+
+SpecialMoveCutscene:
+  db 0F 87 59 01 00 00
+
+unregistersymbol(SpecialMoveCutscene)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+125DDB8
+
+OPPW4.exe+125DD94: 74 1F                 - je OPPW4.exe+125DDB5
+OPPW4.exe+125DD96: 41 8B 4E 20           - mov ecx,[r14+20]
+OPPW4.exe+125DD9A: 0F 57 C9              - xorps xmm1,xmm1
+OPPW4.exe+125DD9D: 8B 40 20              - mov eax,[rax+20]
+OPPW4.exe+125DDA0: 0F 57 C0              - xorps xmm0,xmm0
+OPPW4.exe+125DDA3: F3 48 0F 2A C9        - cvtsi2ss xmm1,rcx
+OPPW4.exe+125DDA8: F3 48 0F 2A C0        - cvtsi2ss xmm0,rax
+OPPW4.exe+125DDAD: F3 0F 5C C8           - subss xmm1,xmm0
+OPPW4.exe+125DDB1: F3 0F 58 F1           - addss xmm6,xmm1
+OPPW4.exe+125DDB5: 0F 2F F7              - comiss xmm6,xmm7
+// ---------- INJECTING HERE ----------
+OPPW4.exe+125DDB8: 0F 87 59 01 00 00     - ja OPPW4.exe+125DF17
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+125DDBE: BE 01 00 00 00        - mov esi,00000001
+OPPW4.exe+125DDC3: 45 85 FF              - test r15d,r15d
+OPPW4.exe+125DDC6: 0F 84 4B 01 00 00     - je OPPW4.exe+125DF17
+OPPW4.exe+125DDCC: 8B 97 98 05 00 00     - mov edx,[rdi+00000598]
+OPPW4.exe+125DDD2: 48 8B 0D CF C5 BB 00  - mov rcx,[OPPW4.exe+1E1A3A8]
+OPPW4.exe+125DDD9: E8 52 0A F0 FE        - call OPPW4.exe+15E830
+OPPW4.exe+125DDDE: 48 8B C8              - mov rcx,rax
+OPPW4.exe+125DDE1: E8 1A B9 0C 00        - call OPPW4.exe+1329700
+OPPW4.exe+125DDE6: 48 8B C8              - mov rcx,rax
+OPPW4.exe+125DDE9: 48 85 C0              - test rax,rax
+}
+</AssemblerScript>
+    </CheatEntry>
+    <CheatEntry>
+      <ID>882</ID>
+      <Description>"Haki Mod (Applies to Shanks, Mihawk, Reiju, Kid, Oden, Red Shanks, Koby)"</Description>
+      <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+      <GroupHeader>1</GroupHeader>
+      <CheatEntries>
+        <CheatEntry>
+          <ID>881</ID>
+          <Description>"Character ID Register"</Description>
+          <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(CharacterIDRegister,OPPW4.exe,89 8F E4 02 00 00 85) // should be unique
+alloc(newmem,$100,CharacterIDRegister)
+label(code)
+label(return)
+label(CharacterIDStore)
+registersymbol(CharacterIDStore)
+
+newmem:
+
+code:
+  mov [rdi+000002E4],ecx
+  mov [CharacterIDStore],ecx
+  jmp return
+
+CharacterIDStore:
+  dd 0
+
+CharacterIDRegister:
+  jmp newmem
+  nop
+return:
+registersymbol(CharacterIDRegister)
+
+[DISABLE]
+
+CharacterIDRegister:
+  db 89 8F E4 02 00 00
+
+unregistersymbol(CharacterIDStore)
+unregistersymbol(CharacterIDRegister)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1434F03
+
+OPPW4.exe+1434ED0: 44 89 64 24 40           - mov [rsp+40],r12d
+OPPW4.exe+1434ED5: C7 44 24 38 06 00 00 00  - mov [rsp+38],00000006
+OPPW4.exe+1434EDD: C7 44 24 30 04 00 00 00  - mov [rsp+30],00000004
+OPPW4.exe+1434EE5: 89 44 24 28              - mov [rsp+28],eax
+OPPW4.exe+1434EE9: 44 89 7C 24 20           - mov [rsp+20],r15d
+OPPW4.exe+1434EEE: E8 DD 31 15 00           - call OPPW4.exe+15880D0
+OPPW4.exe+1434EF3: 85 C0                    - test eax,eax
+OPPW4.exe+1434EF5: 41 0F 45 DC              - cmovne ebx,r12d
+OPPW4.exe+1434EF9: 48 63 87 90 02 00 00     - movsxd  rax,dword ptr [rdi+00000290]
+OPPW4.exe+1434F00: 8B 0C 86                 - mov ecx,[rsi+rax*4]
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1434F03: 89 8F 84 02 00 00        - mov [rdi+00000284],ecx
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1434F09: 85 DB                    - test ebx,ebx
+OPPW4.exe+1434F0B: 75 04                    - jne OPPW4.exe+1434F11
+OPPW4.exe+1434F0D: 85 ED                    - test ebp,ebp
+OPPW4.exe+1434F0F: 74 21                    - je OPPW4.exe+1434F32
+OPPW4.exe+1434F11: 8B 97 8C 02 00 00        - mov edx,[rdi+0000028C]
+OPPW4.exe+1434F17: 45 0F B6 56 08           - movzx r10d,byte ptr [r14+08]
+OPPW4.exe+1434F1C: E8 0F 23 15 00           - call OPPW4.exe+1587230
+OPPW4.exe+1434F21: 48 8B 8F A0 02 00 00     - mov rcx,[rdi+000002A0]
+OPPW4.exe+1434F28: 8B D0                    - mov edx,eax
+OPPW4.exe+1434F2A: 45 8B C2                 - mov r8d,r10d
+}
+</AssemblerScript>
+          <CheatEntries>
+            <CheatEntry>
+              <ID>879</ID>
+              <Description>"Haki Permanant After Activating"</Description>
+              <VariableType>Auto Assembler Script</VariableType>
+              <AssemblerScript>[ENABLE]
+
+aobscanmodule(HakiMod,OPPW4.exe,F3 41 0F 11 94 8E 58 05 00 00) // should be unique
+alloc(newmem,$100,HakiMod)
+label(code)
+label(return)
+label(ShanksMod)
+label(KidMod)
+label(MihawkMod)
+label(ReijuMod)
+label(OdenMod)
+label(ShanksREDMod)
+label(KobyMod)
+label(RogerMod)
+label(GarpMod)
+
+newmem:
+  cmp rax,4
+  jne code
+  cmp rcx,4
+  jne code
+  cmp rdx,6
+  jne code
+  cmp [CharacterIDStore],#36
+  je ShanksMod
+  cmp [CharacterIDStore],#49
+  je KidMod
+  cmp [CharacterIDStore],#14
+  je MihawkMod
+  cmp [CharacterIDStore],#41
+  je ReijuMod
+  cmp [CharacterIDStore],#68
+  je OdenMod
+  cmp [CharacterIDStore],#73
+  je ShanksREDMod
+  cmp [CharacterIDStore],#74
+  je KobyMod
+  cmp [CharacterIDStore],#75
+  je RogerMod
+  cmp [CharacterIDStore],#76
+  je GarpMod
+  cmp [CharacterIDStore],0
+  jae code
+
+code:
+  movss [r14+rcx*4+00000558],xmm2
+  jmp return
+
+ShanksMod:
+  mov [r14+rcx*4+00000558],(float)1
+  jmp return
+
+KidMod:
+  mov [r14+rcx*4+00000558],(float)3
+  jmp return
+
+MihawkMod:
+  mov [r14+rcx*4+00000558],(float)2
+  jmp return
+
+ReijuMod:
+  mov [r14+rcx*4+00000558],(float)100
+  jmp return
+
+OdenMod:
+  mov [r14+rcx*4+00000558],(float)1
+  jmp return
+
+ShanksREDMod:
+  mov [r14+rcx*4+00000558],(float)2
+  jmp return
+
+KobyMod:
+  mov [r14+rcx*4+00000558],(float)4
+  jmp return
+
+RogerMod:
+  mov [r14+rcx*4+00000558],(float)1
+  jmp return
+
+GarpMod:
+  mov [r14+rcx*4+00000558],(float)1
+  jmp return
+
+HakiMod:
+  jmp newmem
+  nop 5
+return:
+registersymbol(HakiMod)
+
+[DISABLE]
+
+HakiMod:
+  db F3 41 0F 11 94 8E 58 05 00 00
+
+unregistersymbol(HakiMod)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1555A0E
+
+OPPW4.exe+15559F4: 74 08                          - je OPPW4.exe+15559FE
+OPPW4.exe+15559F6: 0F 2F C2                       - comiss xmm0,xmm2
+OPPW4.exe+15559F9: 73 03                          - jae OPPW4.exe+15559FE
+OPPW4.exe+15559FB: 0F 28 D0                       - movaps xmm2,xmm0
+OPPW4.exe+15559FE: 83 FF 0B                       - cmp edi,0B
+OPPW4.exe+1555A01: 7D 43                          - jnl OPPW4.exe+1555A46
+OPPW4.exe+1555A03: 83 FF 02                       - cmp edi,02
+OPPW4.exe+1555A06: 7C 12                          - jl OPPW4.exe+1555A1A
+OPPW4.exe+1555A08: 8D 47 FE                       - lea eax,[rdi-02]
+OPPW4.exe+1555A0B: 48 63 C8                       - movsxd  rcx,eax
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1555A0E: F3 41 0F 11 94 8E 58 05 00 00  - movss [r14+rcx*4+00000558],xmm2
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1555A18: EB 2C                          - jmp OPPW4.exe+1555A46
+OPPW4.exe+1555A1A: 85 FF                          - test edi,edi
+OPPW4.exe+1555A1C: 75 18                          - jne OPPW4.exe+1555A36
+OPPW4.exe+1555A1E: F3 0F 10 45 48                 - movss xmm0,[rbp+48]
+OPPW4.exe+1555A23: 0F 2F D0                       - comiss xmm2,xmm0
+OPPW4.exe+1555A26: 73 07                          - jae OPPW4.exe+1555A2F
+OPPW4.exe+1555A28: 0F 28 C6                       - movaps xmm0,xmm6
+OPPW4.exe+1555A2B: F3 0F 5F C2                    - maxss xmm0,xmm2
+OPPW4.exe+1555A2F: F3 0F 11 45 44                 - movss [rbp+44],xmm0
+OPPW4.exe+1555A34: EB 10                          - jmp OPPW4.exe+1555A46
+}
+</AssemblerScript>
+            </CheatEntry>
+          </CheatEntries>
+        </CheatEntry>
+      </CheatEntries>
+    </CheatEntry>
+    <CheatEntry>
+      <ID>998</ID>
+      <Description>"Character Usage Dumper (Enter Character Usage Screen after activating)"</Description>
+      <Options moHideChildren="1"/>
+      <VariableType>Auto Assembler Script</VariableType>
+      <AssemblerScript>[ENABLE]
+
+aobscanmodule(CharacterUsage,OPPW4.exe,8B 84 81 A8 07 00 00) // should be unique
+alloc(newmem,$100,CharacterUsage)
+label(code)
+label(return)
+label(CharacterUsageDump)
+registersymbol(CharacterUsageDump)
+
+newmem:
+
+code:
+  push rbx
+  mov rbx,rax
+  imul rbx,4
+  mov [CharacterUsageDump],rbx
+  pop rbx
+  add [CharacterUsageDump],rcx
+  //add [CharacterUsageDump],7A8
+  mov eax,[rcx+rax*4+000007A8]
+  jmp return
+
+CharacterUsageDump:
+  dd 0
+
+CharacterUsage:
+  jmp newmem
+  nop 2
+return:
+registersymbol(CharacterUsage)
+
+[DISABLE]
+
+CharacterUsage:
+  db 8B 84 81 A8 07 00 00
+
+unregistersymbol(CharacterUsageDump)
+unregistersymbol(CharacterUsage)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+21037C
+
+OPPW4.exe+210360: C3                    - ret 
+OPPW4.exe+210361: 83 FA 3A              - cmp edx,3A
+OPPW4.exe+210364: 75 07                 - jne OPPW4.exe+21036D
+OPPW4.exe+210366: 8B 81 F8 13 00 00     - mov eax,[rcx+000013F8]
+OPPW4.exe+21036C: C3                    - ret 
+OPPW4.exe+21036D: 83 FA 3B              - cmp edx,3B
+OPPW4.exe+210370: 75 07                 - jne OPPW4.exe+210379
+OPPW4.exe+210372: 8B 81 FC 13 00 00     - mov eax,[rcx+000013FC]
+OPPW4.exe+210378: C3                    - ret 
+OPPW4.exe+210379: 48 63 C2              - movsxd  rax,edx
+// ---------- INJECTING HERE ----------
+OPPW4.exe+21037C: 8B 84 81 A8 07 00 00  - mov eax,[rcx+rax*4+000007A8]
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+210383: C3                    - ret 
+OPPW4.exe+210384: CC                    - int 3 
+OPPW4.exe+210385: CC                    - int 3 
+OPPW4.exe+210386: CC                    - int 3 
+OPPW4.exe+210387: CC                    - int 3 
+OPPW4.exe+210388: CC                    - int 3 
+OPPW4.exe+210389: CC                    - int 3 
+OPPW4.exe+21038A: CC                    - int 3 
+OPPW4.exe+21038B: CC                    - int 3 
+OPPW4.exe+21038C: CC                    - int 3 
+}
+</AssemblerScript>
+      <CheatEntries>
+        <CheatEntry>
+          <ID>999</ID>
+          <Description>"Luffy"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>2FC</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1000</ID>
+          <Description>"Zoro"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>300</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1001</ID>
+          <Description>"Nami"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>304</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1002</ID>
+          <Description>"Usopp"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>308</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1003</ID>
+          <Description>"Sanji"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>30C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1004</ID>
+          <Description>"Chopper"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>310</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1005</ID>
+          <Description>"Robin"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>314</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1006</ID>
+          <Description>"Franky"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>318</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1007</ID>
+          <Description>"Brook"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>31C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1008</ID>
+          <Description>"Ace"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>320</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1009</ID>
+          <Description>"Boa"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>324</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1010</ID>
+          <Description>"Jimbei"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>328</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1011</ID>
+          <Description>"Whitebeard"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>32C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1012</ID>
+          <Description>"Buggy"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>330</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1013</ID>
+          <Description>"Mihawk"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>334</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1014</ID>
+          <Description>"Crocodile"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>338</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1015</ID>
+          <Description>"Blackbeard"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>33C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1017</ID>
+          <Description>"Kizaru"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>344</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1018</ID>
+          <Description>"Kuzan"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>348</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1019</ID>
+          <Description>"Akainu"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>34C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1022</ID>
+          <Description>"Smoker"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>358</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1023</ID>
+          <Description>"Marco"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>35C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1024</ID>
+          <Description>"Garp"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>360</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1025</ID>
+          <Description>"Law"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>364</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1026</ID>
+          <Description>"Doflamingo"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>368</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1027</ID>
+          <Description>"Tashigi"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>36C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1029</ID>
+          <Description>"Fugitora"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>374</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1030</ID>
+          <Description>"Sabo"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>378</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1031</ID>
+          <Description>"Lucci"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>37C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1034</ID>
+          <Description>"Ivankov"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>388</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1035</ID>
+          <Description>"Shanks"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>38C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1036</ID>
+          <Description>"Bartolomeo"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>390</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1037</ID>
+          <Description>"Cavendish"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>394</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1039</ID>
+          <Description>"Carrot"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>39C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1040</ID>
+          <Description>"Reiju"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3A0</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1041</ID>
+          <Description>"Ichiji"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3A4</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1042</ID>
+          <Description>"Niiji"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3A8</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1043</ID>
+          <Description>"Yonji"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3AC</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1044</ID>
+          <Description>"Bege"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3B0</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1045</ID>
+          <Description>"Big Mom"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3B4</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1046</ID>
+          <Description>"Katakuri"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3B8</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1047</ID>
+          <Description>"Kaido"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3BC</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1048</ID>
+          <Description>"Kid"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3C0</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1049</ID>
+          <Description>"Hawkins"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3C4</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1056</ID>
+          <Description>"Empty"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>3E0</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1125</ID>
+          <Description>"Koby"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>4F4</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1129</ID>
+          <Description>"Smoothie"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F24</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1130</ID>
+          <Description>"Cracker"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F28</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1131</ID>
+          <Description>"Judge"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F2C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1132</ID>
+          <Description>"X Drake"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F30</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1133</ID>
+          <Description>"Killer"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F34</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1134</ID>
+          <Description>"Urogue"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F38</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1135</ID>
+          <Description>"Okiku"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F3C</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1136</ID>
+          <Description>"Kinemon"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F40</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1137</ID>
+          <Description>"Oden"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F44</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1138</ID>
+          <Description>"Yamato"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F48</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>1139</ID>
+          <Description>"Uta"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>CharacterUsageDump</Address>
+          <Offsets>
+            <Offset>F4C</Offset>
+          </Offsets>
+        </CheatEntry>
+      </CheatEntries>
+    </CheatEntry>
+    <CheatEntry>
+      <ID>1154</ID>
+      <Description>"Koby Mode Character Changer"</Description>
+      <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+      <VariableType>Auto Assembler Script</VariableType>
+      <AssemblerScript>[ENABLE]
+
+aobscanmodule(KobyCharacter,OPPW4.exe,44 0F B7 8C 02 36 C4 00 00) // should be unique
+alloc(newmem,$100,KobyCharacter)
+label(code)
+label(return)
+label(KobyChange)
+registersymbol(KobyChange)
+
+newmem:
+
+code:
+  movzx r9d,word ptr [rdx+rax+0000C436]
+  mov r9d,[KobyChange]
+  jmp return
+
+KobyChange:
+  dd 4B
+
+KobyCharacter:
+  jmp newmem
+  nop 4
+return:
+registersymbol(KobyCharacter)
+
+[DISABLE]
+
+KobyCharacter:
+  db 44 0F B7 8C 02 36 C4 00 00
+
+unregistersymbol(KobyChange)
+unregistersymbol(KobyCharacter)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+1331008
+
+OPPW4.exe+1330FD7: 48 8B 41 18                 - mov rax,[rcx+18]
+OPPW4.exe+1330FDB: C6 40 22 00                 - mov byte ptr [rax+22],00
+OPPW4.exe+1330FDF: 48 8B 05 FA 14 B9 00        - mov rax,[OPPW4.exe+1EC24E0]
+OPPW4.exe+1330FE6: 4C 8B 40 18                 - mov r8,[rax+18]
+OPPW4.exe+1330FEA: 49 8B 40 10                 - mov rax,[r8+10]
+OPPW4.exe+1330FEE: 48 63 88 7C FE 00 00        - movsxd  rcx,dword ptr [rax+0000FE7C]
+OPPW4.exe+1330FF5: 48 6B D1 34                 - imul rdx,rcx,34
+OPPW4.exe+1330FF9: 48 8B 05 C8 14 B9 00        - mov rax,[OPPW4.exe+1EC24C8]
+OPPW4.exe+1331000: 48 8B 48 18                 - mov rcx,[rax+18]
+OPPW4.exe+1331004: 48 8B 41 08                 - mov rax,[rcx+08]
+// ---------- INJECTING HERE ----------
+OPPW4.exe+1331008: 44 0F B7 8C 02 36 C4 00 00  - movzx r9d,word ptr [rdx+rax+0000C436]
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1331011: 49 8B 40 18                 - mov rax,[r8+18]
+OPPW4.exe+1331015: 66 44 89 88 70 02 00 00     - mov [rax+00000270],r9w
+OPPW4.exe+133101D: 44 89 0D 98 61 B3 00        - mov [OPPW4.exe+1E671BC],r9d
+OPPW4.exe+1331024: 48 8B 05 9D 14 B9 00        - mov rax,[OPPW4.exe+1EC24C8]
+OPPW4.exe+133102B: 48 8B 50 18                 - mov rdx,[rax+18]
+OPPW4.exe+133102F: 49 6B C9 44                 - imul rcx,r9,44
+OPPW4.exe+1331033: 48 8B 42 08                 - mov rax,[rdx+08]
+OPPW4.exe+1331037: 0F B7 54 08 14              - movzx edx,word ptr [rax+rcx+14]
+OPPW4.exe+133103C: 81 FA 2B 01 00 00           - cmp edx,0000012B
+OPPW4.exe+1331042: 77 18                       - ja OPPW4.exe+133105C
+}
+</AssemblerScript>
+      <CheatEntries>
+        <CheatEntry>
+          <ID>1165</ID>
+          <Description>"Koby Tier Changer"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(KobyTier,OPPW4.exe,8B 89 60 FF 00 00) // should be unique
+alloc(newmem,$100,KobyTier)
+label(code)
+label(return)
+label(KobyTierChanger)
+registersymbol(KobyTierChanger)
+
+newmem:
+  push eax
+  mov eax,[KobyTierChanger]
+  mov [rcx+0000FF60],eax
+  pop eax
+
+code:
+  mov ecx,[rcx+0000FF60]
+  jmp return
+
+KobyTierChanger:
+  dd 2D
+
+KobyTier:
+  jmp newmem
+  nop
+return:
+registersymbol(KobyTier)
+
+[DISABLE]
+
+KobyTier:
+  db 8B 89 60 FF 00 00
+
+unregistersymbol(KobyTierChanger)
+unregistersymbol(KobyTier)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+127748F
+
+OPPW4.exe+127746C: 0F B7 B2 50 D7 01 00  - movzx esi,word ptr [rdx+0001D750]
+OPPW4.exe+1277473: 89 4D C0              - mov [rbp-40],ecx
+OPPW4.exe+1277476: 89 75 C4              - mov [rbp-3C],esi
+OPPW4.exe+1277479: 75 1F                 - jne OPPW4.exe+127749A
+OPPW4.exe+127747B: 40 38 BA 62 D7 01 00  - cmp [rdx+0001D762],dil
+OPPW4.exe+1277482: 74 07                 - je OPPW4.exe+127748B
+OPPW4.exe+1277484: 8B CF                 - mov ecx,edi
+OPPW4.exe+1277486: 89 4D C8              - mov [rbp-38],ecx
+OPPW4.exe+1277489: EB 16                 - jmp OPPW4.exe+12774A1
+OPPW4.exe+127748B: 49 8B 4A 10           - mov rcx,[r10+10]
+// ---------- INJECTING HERE ----------
+OPPW4.exe+127748F: 8B 89 60 FF 00 00     - mov ecx,[rcx+0000FF60]
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+1277495: 89 4D C8              - mov [rbp-38],ecx
+OPPW4.exe+1277498: EB 07                 - jmp OPPW4.exe+12774A1
+OPPW4.exe+127749A: C7 45 C8 FF FF FF FF  - mov [rbp-38],FFFFFFFF
+OPPW4.exe+12774A1: 45 85 E4              - test r12d,r12d
+OPPW4.exe+12774A4: 74 08                 - je OPPW4.exe+12774AE
+OPPW4.exe+12774A6: 8B 82 DC CC 01 00     - mov eax,[rdx+0001CCDC]
+OPPW4.exe+12774AC: EB 19                 - jmp OPPW4.exe+12774C7
+OPPW4.exe+12774AE: 89 82 DC CC 01 00     - mov [rdx+0001CCDC],eax
+OPPW4.exe+12774B4: 8B 05 EA 03 B6 00     - mov eax,[OPPW4.exe+1DD78A4]
+OPPW4.exe+12774BA: 8B 1D EC 0D B6 00     - mov ebx,[OPPW4.exe+1DD82AC]
+}
+</AssemblerScript>
+          <CheatEntries>
+            <CheatEntry>
+              <ID>1166</ID>
+              <Description>"Koby Tier 0-45"</Description>
+              <ShowAsSigned>0</ShowAsSigned>
+              <VariableType>4 Bytes</VariableType>
+              <Address>KobyTierChanger</Address>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>1155</ID>
+              <Description>"Character Picker"</Description>
+              <DropDownList DisplayValueAsItem="1">0:Luffy
+1:Zoro
+3:Usopp
+4:Sanji
+5:Chopper
+9:Ace
+10:Hancock
+11:Jimbei
+12:Whitebeard
+13:Buggy
+14:Mihawk
+15:Crocodile
+16:Teech
+18:Kizaru
+19:Kuzan
+20:Akainu
+23:Smoker
+24:Marco
+26:Law
+27:Doflamingo
+28:Tashigi
+30:Fujitora
+31:Sabo
+32:Lucci
+35:Ivankov
+36:Shanks
+37:Bartolomeo
+38:Cavendish
+40:Carrot
+41:Reiju
+42:Ichiji
+43:Niji
+44:Yonji
+45:Bege
+46:Big Mom
+47:Katakuri
+48:Kaido
+49:Kid
+50:Hawkins
+51:New World Luffy
+52:New World Zoro
+53:New World Nami
+54:New World Usopp
+55:New World Sanji
+56:New World Chopper
+57:New World Robin
+58:New World Franky
+59:New World Brook
+60:Smoothie (DLC)
+61:Cracker (DLC)
+62:Judge (DLC)
+63:Drake (DLC)
+64:Killer (DLC)
+65:Urouge (DLC)
+66:Okiku (DLC)
+67:Kin'emon (DLC)
+68:Oden (DLC)
+69:Onigashima Battle Luffy (DLC)
+70:Onigashima Battle Kaido (DLC)
+71:Yamato (DLC)
+72:Uta (DLC)
+73:Shanks (DLC)
+74:Koby (DLC)
+75:Roger (DLC)
+76:Garp (DLC)
+77:Rayleigh (DLC)
+</DropDownList>
+              <ShowAsSigned>0</ShowAsSigned>
+              <VariableType>4 Bytes</VariableType>
+              <Address>KobyChange</Address>
+            </CheatEntry>
+          </CheatEntries>
+        </CheatEntry>
+      </CheatEntries>
+    </CheatEntry>
+    <CheatEntry>
+      <ID>950</ID>
+      <Description>"Resolution Dumper"</Description>
+      <Options moHideChildren="1"/>
+      <VariableType>Auto Assembler Script</VariableType>
+      <AssemblerScript>[ENABLE]
+
+aobscanmodule(Resolution,OPPW4.exe,66 0F 6E 80 FC 02 00 00 0F 5B C0) // should be unique
+alloc(newmem,$1000,Resolution)
+label(code)
+label(return)
+label(ResolutionStore)
+registersymbol(ResolutionStore)
+
+newmem:
+  mov [ResolutionStore],rax
+
+code:
+  movd xmm0,[rax+000002FC]
+  jmp return
+
+ResolutionStore:
+  dd 0
+
+Resolution:
+  jmp newmem
+  nop 3
+return:
+registersymbol(Resolution)
+
+[DISABLE]
+
+Resolution:
+  db 66 0F 6E 80 FC 02 00 00
+
+unregistersymbol(ResolutionStore)
+unregistersymbol(Resolution)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+15403CC
+
+OPPW4.exe+15403A8: 8B C6                    - mov eax,esi
+OPPW4.exe+15403AA: 41 0F 2F D2              - comiss xmm2,xmm10
+OPPW4.exe+15403AE: 0F 92 C0                 - setb al
+OPPW4.exe+15403B1: 85 C0                    - test eax,eax
+OPPW4.exe+15403B3: 74 03                    - je OPPW4.exe+15403B8
+OPPW4.exe+15403B5: 0F 28 DF                 - movaps xmm3,xmm7
+OPPW4.exe+15403B8: 48 8B 5C 24 50           - mov rbx,[rsp+50]
+OPPW4.exe+15403BD: 48 8B 43 50              - mov rax,[rbx+50]
+OPPW4.exe+15403C1: 66 0F 6E 90 F8 02 00 00  - movd xmm2,[rax+000002F8]
+OPPW4.exe+15403C9: 0F 5B D2                 - cvtdq2ps xmm2,xmm2
+// ---------- INJECTING HERE ----------
+OPPW4.exe+15403CC: 66 0F 6E 80 FC 02 00 00  - movd xmm0,[rax+000002FC]
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+15403D4: 0F 5B C0                 - cvtdq2ps xmm0,xmm0
+OPPW4.exe+15403D7: F3 0F 5E D0              - divss xmm2,xmm0
+OPPW4.exe+15403DB: 0F 28 CC                 - movaps xmm1,xmm4
+OPPW4.exe+15403DE: F3 0F 5E CB              - divss xmm1,xmm3
+OPPW4.exe+15403E2: F3 0F 59 D1              - mulss xmm2,xmm1
+OPPW4.exe+15403E6: F3 0F 11 97 90 12 00 00  - movss [rdi+00001290],xmm2
+OPPW4.exe+15403EE: F3 0F 11 AF 38 12 00 00  - movss [rdi+00001238],xmm5
+OPPW4.exe+15403F6: F3 0F 11 B7 3C 12 00 00  - movss [rdi+0000123C],xmm6
+OPPW4.exe+15403FE: F3 0F 11 A7 40 12 00 00  - movss [rdi+00001240],xmm4
+OPPW4.exe+1540406: F3 0F 11 9F 44 12 00 00  - movss [rdi+00001244],xmm3
+}
+</AssemblerScript>
+      <CheatEntries>
+        <CheatEntry>
+          <ID>951</ID>
+          <Description>"Resolution X"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>ResolutionStore</Address>
+          <Offsets>
+            <Offset>2F8</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>952</ID>
+          <Description>"Resolution Y"</Description>
+          <ShowAsSigned>0</ShowAsSigned>
+          <VariableType>4 Bytes</VariableType>
+          <Address>ResolutionStore</Address>
+          <Offsets>
+            <Offset>2FC</Offset>
+          </Offsets>
+        </CheatEntry>
+      </CheatEntries>
+    </CheatEntry>
+    <CheatEntry>
+      <ID>987</ID>
+      <Description>"Free Cam Mod"</Description>
+      <Options moHideChildren="1" moActivateChildrenAsWell="1" moDeactivateChildrenAsWell="1"/>
+      <GroupHeader>1</GroupHeader>
+      <CheatEntries>
+        <CheatEntry>
+          <ID>968</ID>
+          <Description>"Free Cam"</Description>
+          <Options moHideChildren="1"/>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(CameraHeight,OPPW4.exe,44 01 00 00 66 0F 7F 43 10) // should be unique
+alloc(newmem,$100,CameraHeight)
+label(code)
+label(return)
+label(CameraX)
+registersymbol(CameraX)
+label(CameraY)
+registersymbol(CameraY)
+label(CameraZ)
+registersymbol(CameraZ)
+
+newmem:
+
+code:
+  movdqa [rbx+10],xmm0
+  //mov [rbx+14],(float)500
+  movss xmm14,[rbx+10]
+  subss xmm14,[CameraX]
+  movss [rbx+10],xmm14
+  movss xmm14,[rbx+14]
+  subss xmm14,[CameraY]
+  movss [rbx+14],xmm14
+  movss xmm14,[rbx+18]
+  subss xmm14,[CameraZ]
+  movss [rbx+18],xmm14
+  jmp return
+
+CameraX:
+  dd (float)1000
+
+CameraY:
+  dd (float)100
+
+CameraZ:
+  dd (float)1000
+
+CameraHeight+04:
+  jmp newmem
+return:
+registersymbol(CameraHeight)
+
+[DISABLE]
+
+CameraHeight+04:
+  db 66 0F 7F 43 10
+
+unregistersymbol(CameraX)
+unregistersymbol(CameraY)
+unregistersymbol(CameraZ)
+unregistersymbol(CameraHeight)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+127C79F
+
+OPPW4.exe+127C766: 48 8B CB                    - mov rcx,rbx
+OPPW4.exe+127C769: 0F 28 06                    - movaps xmm0,[rsi]
+OPPW4.exe+127C76C: 0F 28 0F                    - movaps xmm1,[rdi]
+OPPW4.exe+127C76F: 89 83 50 01 00 00           - mov [rbx+00000150],eax
+OPPW4.exe+127C775: 8B 83 EC 02 00 00           - mov eax,[rbx+000002EC]
+OPPW4.exe+127C77B: 89 83 48 01 00 00           - mov [rbx+00000148],eax
+OPPW4.exe+127C781: 8B 83 B0 01 00 00           - mov eax,[rbx+000001B0]
+OPPW4.exe+127C787: 89 83 4C 01 00 00           - mov [rbx+0000014C],eax
+OPPW4.exe+127C78D: F3 44 0F 11 8B 40 01 00 00  - movss [rbx+00000140],xmm9
+OPPW4.exe+127C796: F3 44 0F 11 93 44 01 00 00  - movss [rbx+00000144],xmm10
+// ---------- INJECTING HERE ----------
+OPPW4.exe+127C79F: 66 0F 7F 43 10              - movdqa [rbx+10],xmm0
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+127C7A4: 66 0F 7F 4B 20              - movdqa [rbx+20],xmm1
+OPPW4.exe+127C7A9: 66 C7 83 60 01 00 00 01 01  - mov word ptr [rbx+00000160],0101
+OPPW4.exe+127C7B2: 44 0F 28 9C 24 B0 00 00 00  - movaps xmm11,[rsp+000000B0]
+OPPW4.exe+127C7BB: 44 0F 28 94 24 C0 00 00 00  - movaps xmm10,[rsp+000000C0]
+OPPW4.exe+127C7C4: 44 0F 28 8C 24 D0 00 00 00  - movaps xmm9,[rsp+000000D0]
+OPPW4.exe+127C7CD: 44 0F 28 84 24 E0 00 00 00  - movaps xmm8,[rsp+000000E0]
+OPPW4.exe+127C7D6: 48 8B BC 24 38 01 00 00     - mov rdi,[rsp+00000138]
+OPPW4.exe+127C7DE: 44 0F 28 7C 24 70           - movaps xmm15,[rsp+70]
+OPPW4.exe+127C7E4: 48 81 C4 10 01 00 00        - add rsp,00000110
+OPPW4.exe+127C7EB: 5E                          - pop rsi
+}
+</AssemblerScript>
+          <CheatEntries>
+            <CheatEntry>
+              <ID>969</ID>
+              <Description>"X"</Description>
+              <ShowAsSigned>0</ShowAsSigned>
+              <VariableType>Float</VariableType>
+              <Address>CameraX</Address>
+              <Hotkeys>
+                <Hotkey>
+                  <Action>Increase Value</Action>
+                  <Keys>
+                    <Key>104</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>0</ID>
+                </Hotkey>
+                <Hotkey>
+                  <Action>Decrease Value</Action>
+                  <Keys>
+                    <Key>98</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>1</ID>
+                </Hotkey>
+              </Hotkeys>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>970</ID>
+              <Description>"Y"</Description>
+              <ShowAsSigned>0</ShowAsSigned>
+              <VariableType>Float</VariableType>
+              <Address>CameraY</Address>
+              <Hotkeys>
+                <Hotkey>
+                  <Action>Decrease Value</Action>
+                  <Keys>
+                    <Key>105</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>0</ID>
+                </Hotkey>
+                <Hotkey>
+                  <Action>Increase Value</Action>
+                  <Keys>
+                    <Key>103</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>1</ID>
+                </Hotkey>
+              </Hotkeys>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>971</ID>
+              <Description>"Z"</Description>
+              <ShowAsSigned>0</ShowAsSigned>
+              <VariableType>Float</VariableType>
+              <Address>CameraZ</Address>
+              <Hotkeys>
+                <Hotkey>
+                  <Action>Increase Value</Action>
+                  <Keys>
+                    <Key>102</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>0</ID>
+                </Hotkey>
+                <Hotkey>
+                  <Action>Decrease Value</Action>
+                  <Keys>
+                    <Key>100</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>1</ID>
+                </Hotkey>
+              </Hotkeys>
+            </CheatEntry>
+          </CheatEntries>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>982</ID>
+          <Description>"Free Cam 3"</Description>
+          <Options moHideChildren="1"/>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>[ENABLE]
+
+aobscanmodule(CameraThird,OPPW4.exe,01 66 0F 7F 4B 20 66) // should be unique
+alloc(newmem,$100,CameraThird)
+label(code)
+label(return)
+label(Camera3X)
+registersymbol(Camera3X)
+label(Camera3Y)
+registersymbol(Camera3Y)
+label(Camera3Z)
+registersymbol(Camera3Z)
+
+newmem:
+
+code:
+  movdqa [rbx+20],xmm1
+  movss xmm15,[rbx+20]
+  subss xmm15,[Camera3X]
+  movss [rbx+20],xmm15
+  movss xmm15,[rbx+24]
+  subss xmm15,[Camera3Y]
+  movss [rbx+24],xmm15
+  movss xmm15,[rbx+28]
+  subss xmm15,[Camera3Z]
+  movss [rbx+28],xmm15
+  jmp return
+
+Camera3X:
+  dd (float)1000
+
+Camera3Y:
+  dd (float)100
+
+Camera3Z:
+  dd (float)1000
+
+CameraThird+01:
+  jmp newmem
+return:
+registersymbol(CameraThird)
+
+[DISABLE]
+
+CameraThird+01:
+  db 66 0F 7F 4B 20
+
+unregistersymbol(Camera3X)
+unregistersymbol(Camera3Y)
+unregistersymbol(Camera3Z)
+unregistersymbol(CameraThird)
+dealloc(newmem)
+
+{
+// ORIGINAL CODE - INJECTION POINT: OPPW4.exe+128B264
+
+OPPW4.exe+128B229: 0F 28 06                    - movaps xmm0,[rsi]
+OPPW4.exe+128B22C: 0F 28 0F                    - movaps xmm1,[rdi]
+OPPW4.exe+128B22F: 89 83 50 01 00 00           - mov [rbx+00000150],eax
+OPPW4.exe+128B235: 8B 83 EC 02 00 00           - mov eax,[rbx+000002EC]
+OPPW4.exe+128B23B: 89 83 48 01 00 00           - mov [rbx+00000148],eax
+OPPW4.exe+128B241: 8B 83 B0 01 00 00           - mov eax,[rbx+000001B0]
+OPPW4.exe+128B247: 89 83 4C 01 00 00           - mov [rbx+0000014C],eax
+OPPW4.exe+128B24D: F3 44 0F 11 8B 40 01 00 00  - movss [rbx+00000140],xmm9
+OPPW4.exe+128B256: F3 44 0F 11 93 44 01 00 00  - movss [rbx+00000144],xmm10
+OPPW4.exe+128B25F: E9 9C 4D 08 01              - jmp 7FF6CD930000
+// ---------- INJECTING HERE ----------
+OPPW4.exe+128B264: 66 0F 7F 4B 20              - movdqa [rbx+20],xmm1
+// ---------- DONE INJECTING  ----------
+OPPW4.exe+128B269: 66 C7 83 60 01 00 00 01 01  - mov word ptr [rbx+00000160],0101
+OPPW4.exe+128B272: 44 0F 28 9C 24 B0 00 00 00  - movaps xmm11,[rsp+000000B0]
+OPPW4.exe+128B27B: 44 0F 28 94 24 C0 00 00 00  - movaps xmm10,[rsp+000000C0]
+OPPW4.exe+128B284: 44 0F 28 8C 24 D0 00 00 00  - movaps xmm9,[rsp+000000D0]
+OPPW4.exe+128B28D: 44 0F 28 84 24 E0 00 00 00  - movaps xmm8,[rsp+000000E0]
+OPPW4.exe+128B296: 48 8B BC 24 38 01 00 00     - mov rdi,[rsp+00000138]
+OPPW4.exe+128B29E: 44 0F 28 7C 24 70           - movaps xmm15,[rsp+70]
+OPPW4.exe+128B2A4: 48 81 C4 10 01 00 00        - add rsp,00000110
+OPPW4.exe+128B2AB: 5E                          - pop rsi
+OPPW4.exe+128B2AC: 5D                          - pop rbp
+}
+</AssemblerScript>
+          <CheatEntries>
+            <CheatEntry>
+              <ID>983</ID>
+              <Description>"3X"</Description>
+              <ShowAsSigned>0</ShowAsSigned>
+              <VariableType>Float</VariableType>
+              <Address>Camera3X</Address>
+              <Hotkeys>
+                <Hotkey>
+                  <Action>Increase Value</Action>
+                  <Keys>
+                    <Key>104</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>0</ID>
+                </Hotkey>
+                <Hotkey>
+                  <Action>Decrease Value</Action>
+                  <Keys>
+                    <Key>98</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>1</ID>
+                </Hotkey>
+              </Hotkeys>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>984</ID>
+              <Description>"3Y"</Description>
+              <ShowAsSigned>0</ShowAsSigned>
+              <VariableType>Float</VariableType>
+              <Address>Camera3Y</Address>
+              <Hotkeys>
+                <Hotkey>
+                  <Action>Decrease Value</Action>
+                  <Keys>
+                    <Key>105</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>0</ID>
+                </Hotkey>
+                <Hotkey>
+                  <Action>Increase Value</Action>
+                  <Keys>
+                    <Key>103</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>1</ID>
+                </Hotkey>
+              </Hotkeys>
+            </CheatEntry>
+            <CheatEntry>
+              <ID>985</ID>
+              <Description>"3Z"</Description>
+              <ShowAsSigned>0</ShowAsSigned>
+              <VariableType>Float</VariableType>
+              <Address>Camera3Z</Address>
+              <Hotkeys>
+                <Hotkey>
+                  <Action>Increase Value</Action>
+                  <Keys>
+                    <Key>102</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>0</ID>
+                </Hotkey>
+                <Hotkey>
+                  <Action>Decrease Value</Action>
+                  <Keys>
+                    <Key>100</Key>
+                  </Keys>
+                  <Value>1000</Value>
+                  <ID>1</ID>
+                </Hotkey>
+              </Hotkeys>
+            </CheatEntry>
+          </CheatEntries>
+        </CheatEntry>
+      </CheatEntries>
+    </CheatEntry>
+  </CheatEntries>
+  <UserdefinedSymbols/>
+</CheatTable>

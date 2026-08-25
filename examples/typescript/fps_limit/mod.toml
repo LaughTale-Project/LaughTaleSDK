@@ -1,0 +1,4 @@
+id = "fps_limit_ltsdk2"
+name = "FPS Limit - LTSDK 2.0"
+version = "0.1.0"
+entry = "main.ts"

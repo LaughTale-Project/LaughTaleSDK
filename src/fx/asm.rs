@@ -110,6 +110,16 @@ pub(crate) fn emit_movss_rip_xmm0(code: &mut Vec<u8>) -> Disp32Patch {
     emit_disp32_placeholder(code)
 }
 
+pub(crate) fn emit_mulss_xmm1_rip(code: &mut Vec<u8>) -> Disp32Patch {
+    code.extend_from_slice(&[0xf3, 0x0f, 0x59, 0x0d]);
+    emit_disp32_placeholder(code)
+}
+
+pub(crate) fn emit_mov_eax_rip(code: &mut Vec<u8>) -> Disp32Patch {
+    code.extend_from_slice(&[0x8b, 0x05]);
+    emit_disp32_placeholder(code)
+}
+
 pub(crate) fn emit_mov_dword_rdi_disp_f32(code: &mut Vec<u8>, disp: u32, value: f32) {
     code.extend_from_slice(&[0xc7, 0x87]);
     code.extend_from_slice(&disp.to_le_bytes());

@@ -2,7 +2,9 @@
 
 mod character;
 mod costume;
+mod dialogue;
 mod difficulty;
+mod fps;
 mod fx;
 mod game;
 mod log;
@@ -17,9 +19,11 @@ mod rewards;
 
 pub use character::{CharacterFind, CharacterList};
 pub use costume::{CostumeList, CostumeReplace};
+pub use dialogue::{DialogueCurrent, DialogueDisable, DialogueSpeed};
 pub use difficulty::{
     DifficultyChanged, DifficultyChangedPayload, DifficultyCurrent, DifficultySnapshot,
 };
+pub use fps::{FpsCurrent, FpsDisable, FpsSet};
 pub use fx::{FxAdd, FxClear, FxDisableAura, FxSetAura};
 pub use game::{GameTick, GameTickPayload};
 pub use log::LogInfo;
@@ -55,6 +59,12 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<FxClear>()?
         .typed_function::<FxSetAura>()?
         .typed_function::<FxDisableAura>()?
+        .typed_function::<FpsSet>()?
+        .typed_function::<FpsDisable>()?
+        .typed_function::<FpsCurrent>()?
+        .typed_function::<DialogueSpeed>()?
+        .typed_function::<DialogueDisable>()?
+        .typed_function::<DialogueCurrent>()?
         .typed_function::<PlayerCurrent>()?
         .typed_callback::<PlayerCharacterChanged>()?
         .typed_function::<MissionCurrent>()?

@@ -90,6 +90,8 @@ See [Modding guide](docs/MODDING.md) for movesets, costumes, payloads, and callb
 | Character lookup and player events | Supported |
 | LINKDATA moveset replacement | Supported |
 | RDB/costume file replacement | Supported |
+| Dialogue speed runtime patch | Experimental |
+| Configurable FPS patch | Experimental |
 | FX registration | Experimental |
 | Mission, difficulty, rewards, and rank events | Read-only / experimental |
 | DirectX 9 overlay (`F10`) | Experimental |
