@@ -7,6 +7,7 @@ mod difficulty;
 mod fps;
 mod fx;
 mod game;
+mod koby;
 mod log;
 mod mission;
 mod moveset;
@@ -27,6 +28,7 @@ pub use difficulty::{
 pub use fps::{FpsCurrent, FpsDisable, FpsSet};
 pub use fx::{FxAdd, FxClear, FxDisableAura, FxSetAura};
 pub use game::{GameTick, GameTickPayload};
+pub use koby::{KobyCurrent, KobySetCharacter};
 pub use log::LogInfo;
 pub use mission::{
     MissionCurrent, MissionEnd, MissionEndPayload, MissionStart, MissionStartPayload,
@@ -96,6 +98,8 @@ pub fn register_ltsdk_contracts_with_features(
     nightly_function!(FxClear);
     nightly_function!(FxSetAura);
     nightly_function!(FxDisableAura);
+    nightly_function!(KobySetCharacter);
+    nightly_function!(KobyCurrent);
     nightly_function!(MissionCurrent);
     nightly_callback!(MissionStart);
     nightly_callback!(MissionEnd);

@@ -1,0 +1,4 @@
+id = "russian_roulette_koby_ltsdk2"
+name = "Russian Roulette Koby - LTSDK 2.0"
+version = "0.1.0"
+entry = "main.ts"

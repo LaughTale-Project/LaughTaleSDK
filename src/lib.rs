@@ -14,6 +14,7 @@ pub mod ffi;
 pub mod fps;
 pub mod fx;
 pub mod game;
+pub mod koby;
 pub mod legacy;
 pub mod limits;
 pub mod linkdata;

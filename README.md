@@ -104,6 +104,7 @@ startup, LTSDK creates `plugins/sdk/config.toml` with the available switches:
 ```toml
 [nightly]
 fx_enable = false
+koby_enable = false
 mission_enable = false
 difficulty_enable = false
 rank_enable = false

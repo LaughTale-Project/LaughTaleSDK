@@ -145,6 +145,7 @@ unavailable in the running game. Enable the required group in
 ```toml
 [nightly]
 fx_enable = false
+koby_enable = false
 mission_enable = false
 difficulty_enable = false
 rank_enable = false

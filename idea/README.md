@@ -16,6 +16,7 @@ correctifs activés ensemble.
 | Growth / Berries | `OPPW4_Various_Mods*.CT` | Moyen | QoL intéressant, mais dépend de l’écran d’amélioration et de plusieurs patches. |
 | Soul Map booster | `OPPW4_Various_Mods_Free_Cam_Edition.CT` | Moyen | Nécessite un “dummy” et ne couvre pas exactement les mêmes données que Growth Map. |
 | Haki permanent | `OPPW4_Various_Mods*.CT` | Moyen | Très spécifique aux personnages et à l’état de mission. |
+| Koby character override | `OPPW4_Various_Mods_Free_Cam_Edition.CT` | Nightly | Le `Character Changer` est distinct du `Tier Changer`; aucun patch direct du nombre de récompenses n’a été identifié. |
 
 ## Correctifs à garder séparés
 
