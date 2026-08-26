@@ -19,6 +19,7 @@ pub mod limits;
 pub mod linkdata;
 pub mod manifest;
 pub mod mission;
+pub mod nightly;
 pub mod overlay;
 pub mod rank;
 pub mod rdb;

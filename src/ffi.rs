@@ -18,6 +18,7 @@ pub const LTSDK_ERR_ABI: i32 = -2;
 pub const LTSDK_ERR_ALREADY_INITIALIZED: i32 = -3;
 pub const LTSDK_ERR_NOT_INITIALIZED: i32 = -4;
 pub const LTSDK_ERR_RUNTIME: i32 = -5;
+pub const LTSDK_ERR_CONFIG: i32 = -6;
 
 pub type LoaderLogFn = unsafe extern "system" fn(context: *mut c_void, message_utf8: *const c_char);
 pub type HostModuleBaseFn = unsafe extern "system" fn(host_context: *mut c_void) -> usize;
@@ -122,6 +123,37 @@ enum Oppw4RuntimeBootState {
     Failed(i32),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct NightlyStartupPlan {
+    install_result_hook: bool,
+    install_rewards_hook: bool,
+    start_overlay_backend: bool,
+    poll_mission: bool,
+    poll_difficulty: bool,
+    poll_rank: bool,
+    poll_rewards: bool,
+    poll_overlay: bool,
+    refresh_mission_state: bool,
+}
+
+impl NightlyStartupPlan {
+    fn from_features(features: &crate::nightly::NightlyFeatures) -> Self {
+        Self {
+            install_result_hook: features.enabled("rank"),
+            install_rewards_hook: features.enabled("rewards"),
+            start_overlay_backend: features.enabled("overlay"),
+            poll_mission: features.enabled("mission"),
+            poll_difficulty: features.enabled("difficulty"),
+            poll_rank: features.enabled("rank"),
+            poll_rewards: features.enabled("rewards"),
+            poll_overlay: features.enabled("overlay"),
+            refresh_mission_state: features.enabled("mission")
+                || features.enabled("difficulty")
+                || features.enabled("rank"),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct LoaderLogSink {
     host_context: usize,
@@ -145,7 +177,11 @@ pub unsafe extern "system" fn ltsdk_core_initialize(init: *const LoaderSdkInit) 
     diagnostics::info("ffi", "ltsdk_core_initialize entered");
     let mod_root = string_from_c(init.plugin_root_utf8).map(PathBuf::from);
     set_game_context(&init, mod_root.clone());
-    match initialize_ltsdk_runtime(cache_dir, mod_root.as_deref()) {
+    match initialize_ltsdk_runtime(
+        cache_dir,
+        mod_root.as_deref(),
+        crate::nightly::NightlyFeatures::all_enabled(),
+    ) {
         Ok(()) => {
             log_to_loader(&init, "LTSDK-2.0 initialized");
             LTSDK_OK
@@ -169,29 +205,67 @@ pub unsafe extern "system" fn ltsdk_oppw4_initialize(init: *const LoaderSdkInit)
     let cache_dir = cache_dir_from_init(&init);
     init_file_log(&init);
     diagnostics::info("ffi", "ltsdk_oppw4_initialize entered");
+    let plugin_root = string_from_c(init.plugin_root_utf8).map(PathBuf::from);
+    let nightly = match plugin_root
+        .as_ref()
+        .map(|root| crate::nightly::NightlyFeatures::load_or_create(root.join("config.toml")))
+        .transpose()
+    {
+        Ok(Some(features)) => features,
+        Ok(None) => crate::nightly::NightlyFeatures::all_disabled(),
+        Err(error) => {
+            diagnostics::error("nightly", error.to_string());
+            return LTSDK_ERR_CONFIG;
+        }
+    };
+    let startup = NightlyStartupPlan::from_features(&nightly);
+    log_nightly_features(&nightly);
     let mod_root = string_from_c(init.game_root_utf8)
         .map(PathBuf::from)
         .map(|game_root| game_root.join("mods"));
     set_game_context(&init, mod_root.clone());
     initialize_linkdata(&init);
     initialize_rdb(&init);
-    crate::overlay::enable_debug();
-    crate::result::install_hook();
-    crate::rewards::install_hook();
+    if startup.start_overlay_backend {
+        crate::overlay::enable_debug();
+    }
+    if startup.install_result_hook {
+        crate::result::install_hook();
+    }
+    if startup.install_rewards_hook {
+        crate::rewards::install_hook();
+    }
     crate::active_character::start();
-    crate::overlay::start_backend();
+    if startup.start_overlay_backend {
+        crate::overlay::start_backend();
+    }
     let log_sink = LoaderLogSink {
         host_context: init.host_context as usize,
         log: init.log,
     };
 
-    match start_oppw4_runtime_boot(cache_dir, mod_root, log_sink) {
+    match start_oppw4_runtime_boot(cache_dir, mod_root, log_sink, nightly) {
         Ok(()) => {
             diagnostics::info("ffi", "ltsdk_oppw4_initialize scheduled runtime boot");
             log_to_loader(&init, "LTSDK-2.0 OPPW4 runtime boot scheduled");
             LTSDK_OK
         }
         Err(code) => code,
+    }
+}
+
+fn log_nightly_features(features: &crate::nightly::NightlyFeatures) {
+    for feature in crate::nightly::known_nightly_features() {
+        let enabled = features.enabled(feature);
+        diagnostics::info(
+            "nightly",
+            format!(
+                "feature={feature} {} contracts={} runtime={}",
+                if enabled { "enabled" } else { "disabled" },
+                if enabled { "registered" } else { "skipped" },
+                if enabled { "started" } else { "skipped" },
+            ),
+        );
     }
 }
 
@@ -340,6 +414,7 @@ fn start_oppw4_runtime_boot(
     cache_dir: PathBuf,
     mod_root: Option<PathBuf>,
     _log_sink: LoaderLogSink,
+    nightly: crate::nightly::NightlyFeatures,
 ) -> Result<(), i32> {
     mark_oppw4_runtime_boot_running()?;
     std::thread::Builder::new()
@@ -357,7 +432,7 @@ fn start_oppw4_runtime_boot(
                         .unwrap_or_else(|| "<none>".to_string())
                 ),
             );
-            let result = initialize_ltsdk_runtime(cache_dir, mod_root.as_deref());
+            let result = initialize_ltsdk_runtime(cache_dir, mod_root.as_deref(), nightly);
             match result {
                 Ok(()) => {
                     diagnostics::info(
@@ -445,6 +520,7 @@ fn reset_oppw4_runtime_boot_state() {
 fn initialize_ltsdk_runtime(
     cache_dir: PathBuf,
     mod_root: Option<&std::path::Path>,
+    nightly: crate::nightly::NightlyFeatures,
 ) -> Result<(), i32> {
     let started = Instant::now();
     diagnostics::info("runtime", "initialize start");
@@ -484,10 +560,13 @@ fn initialize_ltsdk_runtime(
         None
     };
 
-    let options = discovered.as_ref().map_or_else(
-        || LtsdkRuntimeOptions::new(&cache_dir),
-        |discovered| LtsdkRuntimeOptions::new(&cache_dir).with_discovery_capacity(discovered),
-    );
+    let options = discovered
+        .as_ref()
+        .map_or_else(
+            || LtsdkRuntimeOptions::new(&cache_dir),
+            |discovered| LtsdkRuntimeOptions::new(&cache_dir).with_discovery_capacity(discovered),
+        )
+        .with_nightly_features(nightly.clone());
     diagnostics::info(
         "runtime",
         format!(
@@ -538,11 +617,11 @@ fn initialize_ltsdk_runtime(
             started.elapsed().as_millis()
         ),
     );
-    spawn_event_pump();
+    spawn_event_pump(nightly);
     Ok(())
 }
 
-fn spawn_event_pump() {
+fn spawn_event_pump(nightly: crate::nightly::NightlyFeatures) {
     if EVENT_PUMP_RUNNING
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
@@ -551,14 +630,14 @@ fn spawn_event_pump() {
     }
     if let Err(error) = std::thread::Builder::new()
         .name("ltsdk2-events".to_string())
-        .spawn(event_pump)
+        .spawn(move || event_pump(nightly))
     {
         EVENT_PUMP_RUNNING.store(false, Ordering::SeqCst);
         diagnostics::error("events", format!("event pump spawn failed: {error}"));
     }
 }
 
-fn event_pump() {
+fn event_pump(nightly: crate::nightly::NightlyFeatures) {
     use crate::contracts::{
         DifficultyChangedPayload, GameTickPayload, MissionEndPayload, MissionStartPayload,
         PlayerCharacterChangedPayload, RankResultPayload, RewardsGrantedPayload,
@@ -572,6 +651,7 @@ fn event_pump() {
     let mut no_active_frames = 0u64;
     let mut last_stats_frame = 0u64;
     let mut mission_refresh_failures = 0u64;
+    let startup = NightlyStartupPlan::from_features(&nightly);
 
     loop {
         std::thread::sleep(Duration::from_millis(16));
@@ -601,7 +681,7 @@ fn event_pump() {
             runtime.log_stats_summary("runtime", "event_pump");
             last_stats_frame = frame;
         }
-        if frame == 1 || frame.is_multiple_of(30) {
+        if startup.poll_overlay && (frame == 1 || frame.is_multiple_of(30)) {
             let summary = runtime
                 .stats()
                 .map(|stats| {
@@ -616,32 +696,46 @@ fn event_pump() {
                 .unwrap_or_else(|error| format!("unavailable: {error}"));
             crate::overlay::update_debug_tab(frame, summary);
         }
-        for action in crate::overlay::drain_actions() {
-            if let Err(error) = runtime.emit_overlay_action(&action) {
-                diagnostics::warn("events", format!("overlay.action emit failed: {error}"));
+        if startup.poll_overlay {
+            for action in crate::overlay::drain_actions() {
+                if let Err(error) = runtime.emit_overlay_action(&action) {
+                    diagnostics::warn("events", format!("overlay.action emit failed: {error}"));
+                }
             }
         }
 
-        let mission_transitions = match crate::mission::refresh_from_game() {
-            Ok(transitions) => {
-                mission_refresh_failures = 0;
-                transitions
-            }
-            Err(error) => {
-                mission_refresh_failures = mission_refresh_failures.saturating_add(1);
-                if mission_refresh_failures == 1 || mission_refresh_failures.is_multiple_of(300) {
-                    diagnostics::warn(
-                        "mission",
-                        format!("mission refresh failed count={mission_refresh_failures}: {error}"),
-                    );
+        let mission_transitions = if startup.refresh_mission_state {
+            match crate::mission::refresh_from_game() {
+                Ok(transitions) => {
+                    mission_refresh_failures = 0;
+                    transitions
                 }
-                Vec::new()
+                Err(error) => {
+                    mission_refresh_failures = mission_refresh_failures.saturating_add(1);
+                    if mission_refresh_failures == 1 || mission_refresh_failures.is_multiple_of(300)
+                    {
+                        diagnostics::warn(
+                            "mission",
+                            format!(
+                                "mission refresh failed count={mission_refresh_failures}: {error}"
+                            ),
+                        );
+                    }
+                    Vec::new()
+                }
             }
+        } else {
+            Vec::new()
         };
         for transition in mission_transitions {
             match transition {
                 MissionTransition::Started(mission) => {
-                    crate::rank::begin_mission(mission.clone());
+                    if startup.poll_rank {
+                        crate::rank::begin_mission(mission.clone());
+                    }
+                    if !startup.poll_mission {
+                        continue;
+                    }
                     diagnostics::info(
                         "events",
                         format!(
@@ -663,6 +757,9 @@ fn event_pump() {
                     previous,
                     current,
                 } => {
+                    if !startup.poll_difficulty {
+                        continue;
+                    }
                     diagnostics::info(
                         "events",
                         format!(
@@ -682,7 +779,12 @@ fn event_pump() {
                     }
                 }
                 MissionTransition::Ended(mission) => {
-                    crate::rank::end_mission(mission.sequence);
+                    if startup.poll_rank {
+                        crate::rank::end_mission(mission.sequence);
+                    }
+                    if !startup.poll_mission {
+                        continue;
+                    }
                     diagnostics::info(
                         "events",
                         format!(
@@ -697,37 +799,41 @@ fn event_pump() {
             }
         }
 
-        for raw in crate::result::drain_pending() {
-            let payload = RankResultPayload {
-                result: crate::result::snapshot(raw),
-            };
-            diagnostics::info(
-                "events",
-                format!(
-                    "rank.result emit mission={} final_slot={}",
-                    payload.result.mission_runtime_id, payload.result.final_grade.raw_slot
-                ),
-            );
-            if let Err(error) = runtime.emit_rank_result(&payload) {
-                diagnostics::warn("events", format!("rank.result emit failed: {error}"));
+        if startup.poll_rank {
+            for raw in crate::result::drain_pending() {
+                let payload = RankResultPayload {
+                    result: crate::result::snapshot(raw),
+                };
+                diagnostics::info(
+                    "events",
+                    format!(
+                        "rank.result emit mission={} final_slot={}",
+                        payload.result.mission_runtime_id, payload.result.final_grade.raw_slot
+                    ),
+                );
+                if let Err(error) = runtime.emit_rank_result(&payload) {
+                    diagnostics::warn("events", format!("rank.result emit failed: {error}"));
+                }
             }
         }
 
-        for rewards in crate::rewards::drain_pending() {
-            let payload = RewardsGrantedPayload { rewards };
-            diagnostics::info(
-                "events",
-                format!(
-                    "rewards.granted emit rank_slot={} berry={}",
-                    payload.rewards.rank.raw_slot,
-                    payload
-                        .rewards
-                        .berry
-                        .map_or_else(|| "none".to_string(), |value| value.to_string())
-                ),
-            );
-            if let Err(error) = runtime.emit_rewards_granted(&payload) {
-                diagnostics::warn("events", format!("rewards.granted emit failed: {error}"));
+        if startup.poll_rewards {
+            for rewards in crate::rewards::drain_pending() {
+                let payload = RewardsGrantedPayload { rewards };
+                diagnostics::info(
+                    "events",
+                    format!(
+                        "rewards.granted emit rank_slot={} berry={}",
+                        payload.rewards.rank.raw_slot,
+                        payload
+                            .rewards
+                            .berry
+                            .map_or_else(|| "none".to_string(), |value| value.to_string())
+                    ),
+                );
+                if let Err(error) = runtime.emit_rewards_granted(&payload) {
+                    diagnostics::warn("events", format!("rewards.granted emit failed: {error}"));
+                }
             }
         }
 
@@ -841,6 +947,36 @@ mod tests {
     use std::fs;
     use std::time::Duration;
     use tempfile::tempdir;
+
+    #[test]
+    fn disabled_startup_plan_runs_no_nightly_integrations() {
+        let plan =
+            NightlyStartupPlan::from_features(&crate::nightly::NightlyFeatures::all_disabled());
+
+        assert!(!plan.install_result_hook);
+        assert!(!plan.install_rewards_hook);
+        assert!(!plan.start_overlay_backend);
+        assert!(!plan.poll_mission);
+        assert!(!plan.poll_difficulty);
+        assert!(!plan.poll_rank);
+        assert!(!plan.poll_rewards);
+        assert!(!plan.poll_overlay);
+        assert!(!plan.refresh_mission_state);
+    }
+
+    #[test]
+    fn rank_feature_refreshes_mission_state_without_enabling_mission_callbacks() {
+        let temp = tempdir().expect("temp dir");
+        let path = temp.path().join("config.toml");
+        fs::write(&path, "[nightly]\nrank_enable = true\n").expect("write config");
+        let features = crate::nightly::NightlyFeatures::load_or_create(path).expect("load config");
+
+        let plan = NightlyStartupPlan::from_features(&features);
+
+        assert!(plan.refresh_mission_state);
+        assert!(plan.poll_rank);
+        assert!(!plan.poll_mission);
+    }
 
     #[test]
     fn default_loader_init_matches_abi() {
@@ -987,5 +1123,34 @@ mod tests {
 
         assert_eq!(init_result, LTSDK_OK);
         assert_eq!(shutdown_result, LTSDK_OK);
+    }
+
+    #[test]
+    fn ltsdk_oppw4_initialize_creates_disabled_nightly_config() {
+        let _guard = crate::game::test_context_lock();
+        let temp = tempdir().expect("temp dir");
+        let game_root = temp.path().join("game");
+        let plugin_root = temp.path().join("plugins").join("sdk");
+        fs::create_dir_all(game_root.join("mods")).expect("mods root");
+        fs::create_dir_all(&plugin_root).expect("plugin root");
+        let game_root_c = CString::new(game_root.to_string_lossy().as_bytes()).expect("cstring");
+        let plugin_root_c =
+            CString::new(plugin_root.to_string_lossy().as_bytes()).expect("cstring");
+        let init = LoaderSdkInit {
+            game_root_utf8: game_root_c.as_ptr(),
+            plugin_root_utf8: plugin_root_c.as_ptr(),
+            ..LoaderSdkInit::default()
+        };
+
+        let init_result = unsafe { ltsdk_oppw4_initialize(&init) };
+        assert!(wait_until_initialized(Duration::from_secs(5)));
+        let shutdown_result = ltsdk_core_shutdown();
+        let config = fs::read_to_string(plugin_root.join("config.toml")).expect("read config");
+
+        assert_eq!(init_result, LTSDK_OK);
+        assert_eq!(shutdown_result, LTSDK_OK);
+        for feature in crate::nightly::known_nightly_features() {
+            assert!(config.contains(&format!("{feature}_enable = false")));
+        }
     }
 }

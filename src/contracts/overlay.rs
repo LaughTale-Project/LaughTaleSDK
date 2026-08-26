@@ -1,4 +1,5 @@
 use crate::overlay::{self, OverlayAction, OverlayTab};
+use ltsdk_macros::nightly;
 use rustts::{
     HostCallback, HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError,
 };
@@ -18,6 +19,7 @@ pub struct OverlayMutationOutput {
     pub reason: Option<String>,
 }
 
+#[nightly(feature = "overlay")]
 pub struct OverlayRegisterTab;
 
 impl HostContract for OverlayRegisterTab {
@@ -58,6 +60,7 @@ pub struct OverlayUnregisterTabInput {
     pub tab_id: String,
 }
 
+#[nightly(feature = "overlay")]
 pub struct OverlayUnregisterTab;
 
 impl HostContract for OverlayUnregisterTab {
@@ -86,6 +89,7 @@ impl HostFunction for OverlayUnregisterTab {
     }
 }
 
+#[nightly(feature = "overlay")]
 pub struct OverlayActionEvent;
 
 impl HostContract for OverlayActionEvent {

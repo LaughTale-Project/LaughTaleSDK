@@ -1,3 +1,4 @@
+use ltsdk_macros::nightly;
 use rustts::{
     HostCallback, HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError,
 };
@@ -18,6 +19,7 @@ pub struct RankCounterCreateInput {
     pub source: RankCounterSource,
 }
 
+#[nightly(feature = "rank")]
 pub struct RankCounterCreate;
 
 impl HostContract for RankCounterCreate {
@@ -63,6 +65,7 @@ pub struct RankCounterMutationOutput {
     pub reason: Option<String>,
 }
 
+#[nightly(feature = "rank")]
 pub struct RankCounterUseRequirements;
 
 impl HostContract for RankCounterUseRequirements {
@@ -97,6 +100,7 @@ pub struct RankCounterCurrentInput {
     pub counter: RankCounterHandle,
 }
 
+#[nightly(feature = "rank")]
 pub struct RankCounterCurrent;
 
 impl HostContract for RankCounterCurrent {
@@ -151,6 +155,7 @@ pub struct RankResultPayload {
     pub result: crate::result::MissionResultSnapshot,
 }
 
+#[nightly(feature = "rank")]
 pub struct RankResult;
 
 impl HostContract for RankResult {

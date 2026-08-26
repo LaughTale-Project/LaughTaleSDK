@@ -1,3 +1,4 @@
+use ltsdk_macros::nightly;
 use rustts::{
     HostCallback, HostContract, HostContractKind, HostFunction, Schema, TsSchema, VmError,
 };
@@ -15,6 +16,7 @@ pub struct MissionCurrentOutput {
     pub current: Option<MissionSnapshot>,
 }
 
+#[nightly(feature = "mission")]
 pub struct MissionCurrent;
 
 impl HostContract for MissionCurrent {
@@ -48,6 +50,7 @@ pub struct MissionStartPayload {
     pub mission: MissionSnapshot,
 }
 
+#[nightly(feature = "mission")]
 pub struct MissionStart;
 
 impl HostContract for MissionStart {
@@ -74,6 +77,7 @@ pub struct MissionEndPayload {
     pub mission: MissionSnapshot,
 }
 
+#[nightly(feature = "mission")]
 pub struct MissionEnd;
 
 impl HostContract for MissionEnd {

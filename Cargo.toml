@@ -12,7 +12,9 @@ serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 toml = "0.9.8"
 libloading = "0.8.9"
+ltsdk-macros = { path = "ltsdk-macros" }
 flate2 = "1.1.4"
+inventory = "0.3"
 zip = "6.0.0"
 rustts = { version = "0.1.0", features = ["derive"] }
 

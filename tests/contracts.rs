@@ -7,6 +7,7 @@ use ltsdk::contracts::{
 use ltsdk::ffi::Oppw4ActiveCharacter;
 use ltsdk::fx;
 use ltsdk::game::{self, GameContext};
+use ltsdk::nightly::NightlyFeatures;
 use ltsdk::rdb;
 use ltsdk::runtime::{LtsdkRuntime, LtsdkRuntimeOptions};
 use rustts::HostFunction;
@@ -146,6 +147,57 @@ fn generated_sdk_exposes_ltsdk_contracts() {
     assert!(dts.contains("export function unregisterTab(tabId: string): OverlayMutationOutput"));
 
     runtime.shutdown().expect("shutdown runtime");
+}
+
+#[test]
+fn disabled_nightly_contracts_are_absent_from_generated_sdk() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let runtime = LtsdkRuntime::new(
+        LtsdkRuntimeOptions::new(temp.path().join("cache"))
+            .with_nightly_features(NightlyFeatures::all_disabled()),
+    )
+    .expect("create runtime");
+    let generated = temp.path().join("generated");
+
+    runtime
+        .write_sdk_files(&generated)
+        .expect("write SDK files");
+    let declarations =
+        std::fs::read_to_string(generated.join("rustts.d.ts")).expect("read declarations");
+
+    assert!(declarations.contains("namespace character"));
+    assert!(!declarations.contains("namespace fx"));
+    assert!(!declarations.contains("namespace mission"));
+    assert!(!declarations.contains("namespace rank"));
+    assert!(!declarations.contains("namespace overlay"));
+}
+
+#[test]
+fn stable_mod_loads_when_all_nightly_features_are_disabled() {
+    let _guard = test_lock();
+    let temp = tempdir().expect("create temp dir");
+    let mod_dir = temp.path().join("stable_mod");
+    std::fs::create_dir_all(&mod_dir).expect("create mod dir");
+    std::fs::write(
+        mod_dir.join("mod.toml"),
+        "id = \"stable_mod\"\nentry = \"main.ts\"\n",
+    )
+    .expect("write manifest");
+    std::fs::write(
+        mod_dir.join("main.ts"),
+        "import { character } from \"oppw4\"; export const id = character.find(\"zoro\").character?.id;",
+    )
+    .expect("write script");
+    let runtime = LtsdkRuntime::new(
+        LtsdkRuntimeOptions::new(temp.path().join("cache"))
+            .with_nightly_features(NightlyFeatures::all_disabled()),
+    )
+    .expect("create runtime");
+
+    let snapshot = runtime.load_mod_dir(&mod_dir).expect("load stable mod");
+
+    assert_eq!(snapshot.id, "stable_mod");
 }
 
 #[test]

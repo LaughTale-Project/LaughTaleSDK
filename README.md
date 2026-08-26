@@ -98,6 +98,24 @@ See [Modding guide](docs/MODDING.md) for movesets, costumes, payloads, and callb
 
 “Experimental” means the API exists but still needs validation across game builds.
 
+Experimental Rust contracts and their native hooks are disabled by default. On first OPPW4
+startup, LTSDK creates `plugins/sdk/config.toml` with the available switches:
+
+```toml
+[nightly]
+fx_enable = false
+mission_enable = false
+difficulty_enable = false
+rank_enable = false
+rewards_enable = false
+overlay_enable = false
+```
+
+Set a switch to `true` and restart the game to enable that feature. A disabled group does not
+register its RustTS contracts or install/start its native hooks, workers, preludes, or event
+polling. Generated SDK declarations still include experimental APIs so mods can be authored
+against builds where the corresponding switch is enabled.
+
 ## Contributing and security
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the Windows validation and memory-hook rules.

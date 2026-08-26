@@ -17,6 +17,7 @@ mod rank;
 mod rdb;
 mod rewards;
 
+use crate::nightly::{NightlyContract, NightlyFeatures};
 pub use character::{CharacterFind, CharacterList};
 pub use costume::{CostumeList, CostumeReplace};
 pub use dialogue::{DialogueCurrent, DialogueDisable, DialogueSpeed};
@@ -44,6 +45,13 @@ use rustts::{InMemoryHostContractRegistry, VmError};
 
 /// Registers the first LTSDK-2.0 contract set in a `RustTS` registry.
 pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Result<(), VmError> {
+    register_ltsdk_contracts_with_features(registry, &NightlyFeatures::all_enabled())
+}
+
+pub fn register_ltsdk_contracts_with_features(
+    registry: &InMemoryHostContractRegistry,
+    nightly: &NightlyFeatures,
+) -> Result<(), VmError> {
     registry
         .typed_function::<LogInfo>()?
         .typed_function::<CharacterFind>()?
@@ -51,8 +59,6 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<RdbReplace>()?
         .typed_function::<CostumeList>()?
         .typed_function::<CostumeReplace>()?
-        .typed_function::<DifficultyCurrent>()?
-        .typed_callback::<DifficultyChanged>()?
         .typed_function::<MovesetReplace>()?
         .typed_function::<PayloadRead>()?
         .typed_function::<FxAdd>()?
@@ -67,17 +73,39 @@ pub fn register_ltsdk_contracts(registry: &InMemoryHostContractRegistry) -> Resu
         .typed_function::<DialogueCurrent>()?
         .typed_function::<PlayerCurrent>()?
         .typed_callback::<PlayerCharacterChanged>()?
-        .typed_function::<MissionCurrent>()?
-        .typed_callback::<MissionStart>()?
-        .typed_callback::<MissionEnd>()?
-        .typed_function::<RankCounterCreate>()?
-        .typed_function::<RankCounterCurrent>()?
-        .typed_function::<RankCounterUseRequirements>()?
-        .typed_callback::<RankResult>()?
-        .typed_callback::<RewardsGranted>()?
-        .typed_function::<OverlayRegisterTab>()?
-        .typed_function::<OverlayUnregisterTab>()?
-        .typed_callback::<OverlayActionEvent>()?
         .typed_callback::<GameTick>()?;
+
+    macro_rules! nightly_function {
+        ($contract:ty) => {
+            if nightly.enabled(<$contract as NightlyContract>::NIGHTLY_FEATURE) {
+                registry.typed_function::<$contract>()?;
+            }
+        };
+    }
+    macro_rules! nightly_callback {
+        ($contract:ty) => {
+            if nightly.enabled(<$contract as NightlyContract>::NIGHTLY_FEATURE) {
+                registry.typed_callback::<$contract>()?;
+            }
+        };
+    }
+
+    nightly_function!(DifficultyCurrent);
+    nightly_callback!(DifficultyChanged);
+    nightly_function!(FxAdd);
+    nightly_function!(FxClear);
+    nightly_function!(FxSetAura);
+    nightly_function!(FxDisableAura);
+    nightly_function!(MissionCurrent);
+    nightly_callback!(MissionStart);
+    nightly_callback!(MissionEnd);
+    nightly_function!(RankCounterCreate);
+    nightly_function!(RankCounterCurrent);
+    nightly_function!(RankCounterUseRequirements);
+    nightly_callback!(RankResult);
+    nightly_callback!(RewardsGranted);
+    nightly_function!(OverlayRegisterTab);
+    nightly_function!(OverlayUnregisterTab);
+    nightly_callback!(OverlayActionEvent);
     Ok(())
 }

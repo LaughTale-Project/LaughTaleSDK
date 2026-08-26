@@ -1,3 +1,4 @@
+use ltsdk_macros::nightly;
 use rustts::{HostCallback, HostContract, HostContractKind, Schema, TsSchema};
 use serde::{Deserialize, Serialize};
 
@@ -7,6 +8,7 @@ pub struct RewardsGrantedPayload {
     pub rewards: crate::rewards::RewardsSnapshot,
 }
 
+#[nightly(feature = "rewards")]
 pub struct RewardsGranted;
 
 impl HostContract for RewardsGranted {

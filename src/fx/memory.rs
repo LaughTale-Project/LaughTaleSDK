@@ -133,9 +133,9 @@ pub(crate) fn write(address: usize, bytes: &[u8]) -> Result<(), String> {
 pub(crate) unsafe fn allocate_near_executable_block(hint: usize, len: usize) -> Option<usize> {
     #[cfg(windows)]
     {
-        return unsafe { allocate_near(hint, len) }
+        unsafe { allocate_near(hint, len) }
             .or_else(|| unsafe { allocate_anywhere(len) })
-            .map(|memory| memory as usize);
+            .map(|memory| memory as usize)
     }
     #[cfg(not(windows))]
     {
